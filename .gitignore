@@ -22,3 +22,7 @@ npm-debug.log*
 Thumbs.db
 backend/.env
 backend/reset_admin_password.py
+# Local backup files
+backend/vendors_backup_before_link.json
+backend/app/routes/inventory_backup.py
+frontend/app/admin/page-backup.js

@@ -11,6 +11,20 @@ export default function VendorDashboard() {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
+  const [recommendations, setRecommendations] = useState([]);
+  const [customerAnalytics, setCustomerAnalytics] = useState(null);
+const [customerAnalyticsLoading, setCustomerAnalyticsLoading] = useState(false);
+const [customerAnalyticsError, setCustomerAnalyticsError] = useState("");
+const [customerSegmentation, setCustomerSegmentation] = useState(null);
+const [segmentationLoading, setSegmentationLoading] = useState(false);
+const [segmentationError, setSegmentationError] = useState("");
+  const [forecastData, setForecastData] = useState(null);
+const [forecastLoading, setForecastLoading] = useState(false);
+const [forecastError, setForecastError] = useState("");
+const [forecastProductId, setForecastProductId] = useState("");
+const [recommendationsLoading, setRecommendationsLoading] = useState(false);
+const [recommendationsError, setRecommendationsError] = useState("");
+
 
   useEffect(() => {
     const token = localStorage.getItem("shopsense_token");
@@ -38,6 +52,10 @@ export default function VendorDashboard() {
       setLoading(false);
     }
   }, []);
+
+useEffect(() => {
+  loadRecommendations();
+}, []);
 
   async function handleDeleteProduct(productId) {
     const confirmed = window.confirm(
@@ -148,15 +166,138 @@ export default function VendorDashboard() {
     }
   }
 
-  function handleRefresh() {
+  async function loadRecommendations() {
+  setRecommendationsLoading(true);
+  setRecommendationsError("");
+
+  try {
     const token = localStorage.getItem("shopsense_token");
 
-    if (token && user) {
-      loadProducts(token, user);
-    } else {
-      setMessage("Please log in again to continue.");
+    const response = await fetch(
+      `${API}/inventory/reorder-recommendations`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(
+        result.detail || "Failed to load reorder recommendations."
+      );
     }
+
+    setRecommendations(result.recommendations || []);
+  } catch (error) {
+    setRecommendationsError(error.message || "Something went wrong.");
+  } finally {
+    setRecommendationsLoading(false);
   }
+}
+
+async function loadForecast(productId) {
+  if (!productId) return;
+
+  setForecastProductId(productId);
+  setForecastLoading(true);
+  setForecastError("");
+  setForecastData(null);
+
+  try {
+    const token = localStorage.getItem("shopsense_token");
+
+    const response = await fetch(
+      `${API}/forecasting/${productId}`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(
+        result.detail || "Failed to load demand forecast."
+      );
+    }
+
+    setForecastData(result);
+  } catch (error) {
+    setForecastError(error.message || "Something went wrong.");
+  } finally {
+    setForecastLoading(false);
+  }
+}
+
+async function loadCustomerAnalytics() {
+  setCustomerAnalyticsLoading(true);
+  setCustomerAnalyticsError("");
+
+  try {
+    const token = localStorage.getItem("shopsense_token");
+
+    const response = await fetch(`${API}/analytics/customer-analytics`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    if (!response.ok) {
+      throw new Error("Failed to load customer analytics");
+    }
+
+    const data = await response.json();
+    console.log("Customer Analytics API Data:", data);
+    setCustomerAnalytics(data);
+  } catch (error) {
+    setCustomerAnalyticsError(error.message);
+  } finally {
+    setCustomerAnalyticsLoading(false);
+  }
+}
+
+async function loadCustomerSegmentation() {
+  setSegmentationLoading(true);
+  setSegmentationError("");
+
+  try {
+    const token = localStorage.getItem("shopsense_token");
+
+    const response = await fetch(`${API}/analytics/customer-segmentation`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    if (!response.ok) {
+      throw new Error("Failed to load customer segmentation");
+    }
+
+    const data = await response.json();
+    console.log("Segmentation API Data:", data);
+    setCustomerSegmentation(data);
+  } catch (error) {
+    setSegmentationError(error.message);
+  } finally {
+    setSegmentationLoading(false);
+  }
+}
+
+function handleRefresh() {
+  const token = localStorage.getItem("shopsense_token");
+
+  if (token && user) {
+    loadProducts(token, user);
+    loadRecommendations();
+  } else {
+    setMessage("Please log in again to continue.");
+  }
+}
 
   function handleLogout() {
     localStorage.removeItem("shopsense_token");
@@ -269,6 +410,177 @@ const lowStockProducts = products.filter((product) => {
           <strong>{loading ? "—" : activeProducts}</strong>
           <small>Products marked active</small>
         </article>
+               <section
+          className="products-panel"
+          style={{
+            gridColumn: "1 / -1",
+            width: "100%",
+            boxSizing: "border-box",
+          }}
+        >
+  <div className="panel-heading">
+    <div>
+      <p className="eyebrow">AI CUSTOMER ANALYTICS</p>
+      <h2>Customer Segmentation (K-Means)</h2>
+      <p>Group customers based on their purchasing behaviour.</p>
+    </div>
+
+    <button
+      className="add-product"
+      onClick={loadCustomerSegmentation}
+      disabled={segmentationLoading}
+    >
+      {segmentationLoading ? "Analyzing..." : "Analyze Customers"}
+    </button>
+  </div>
+
+  {segmentationError && (
+    <p style={{ color: "red" }}>{segmentationError}</p>
+  )}
+
+  {customerSegmentation && (
+    <>
+      <div className="analytics-grid">
+        <div className="analytics-card">
+          <p>Total Customers</p>
+          <h3>{customerSegmentation.total_customers}</h3>
+        </div>
+
+        <div className="analytics-card">
+          <p>Total Clusters</p>
+          <h3>{customerSegmentation.number_of_clusters}</h3>
+        </div>
+
+        <div className="analytics-card">
+          <p>Silhouette Score</p>
+          <h3>{customerSegmentation.silhouette_score ?? "N/A"}</h3>
+        </div>
+      </div>
+
+      {customerSegmentation.data_warning && (
+        <p style={{ color: "#b45309", marginTop: "15px" }}>
+          {customerSegmentation.data_warning}
+        </p>
+      )}
+<div style={{ marginTop: "20px" }}>
+  {customerSegmentation.total_customers < 10 && (
+  <div
+    style={{
+      background: "#fff7ed",
+      color: "#9a3412",
+      padding: "12px",
+      borderRadius: "8px",
+      marginTop: "15px",
+      marginBottom: "15px",
+    }}
+  >
+    <strong>Data Limitation:</strong> Customer segmentation is currently based
+    on a small dataset. Results may improve as more customer transactions
+    are collected.
+  </div>
+)}
+
+<div style={{ marginTop: "20px", marginBottom: "20px" }}>
+  <h3>Cluster Spending Comparison</h3>
+
+  {customerSegmentation.segments.map((segment) => (
+    <div key={`chart-${segment.cluster}`} style={{ marginBottom: "15px" }}>
+      <p style={{ marginBottom: "5px" }}>
+        Cluster {segment.cluster} — ₹{segment.total_spent}
+      </p>
+
+      <div
+        style={{
+          width: "100%",
+          background: "#e5e7eb",
+          borderRadius: "8px",
+          height: "22px",
+          overflow: "hidden",
+        }}
+      >
+        <div
+          style={{
+            width: `${
+              customerSegmentation.segments.length > 0
+                ? (segment.total_spent /
+                    Math.max(
+                      ...customerSegmentation.segments.map((s) => s.total_spent),
+                      1
+                    )) *
+                  100
+                : 0
+            }%`,
+            background: "#6366f1",
+            height: "100%",
+            borderRadius: "8px",
+            transition: "width 0.4s ease",
+          }}
+        />
+      </div>
+    </div>
+  ))}
+</div>
+
+  {customerSegmentation.segments.map((segment) => {
+    const clusterCustomers = (customerSegmentation.customers || []).filter(
+      (customer) => customer.cluster === segment.cluster
+    );
+
+    return (
+      <div
+        key={`segment-${segment.cluster}`}
+        className="analytics-card"
+        style={{ marginBottom: "15px", padding: "20px" }}
+      >
+      <h3>
+  Cluster {segment.cluster} —{" "}
+  {segment.total_spent >= 5000 ? "High Spending Group" : "Low Spending Group"}
+</h3>
+        <p>Customers: {segment.customers}</p>
+        <p>Total Spent: ₹{segment.total_spent}</p>
+        <p>
+  Average Spending per Customer: ₹
+  {segment.customers > 0
+    ? (segment.total_spent / segment.customers).toFixed(2)
+    : 0}
+</p>
+        <p>Total Orders: {segment.total_orders}</p>
+        <p>Total Units: {segment.total_units_purchased}</p>
+
+        <div style={{ overflowX: "auto" }}>
+          <table style={{ width: "100%", borderCollapse: "collapse" }}>
+            <thead>
+              <tr>
+                <th style={{ padding: "10px", textAlign: "left" }}>Customer ID</th>
+                <th style={{ padding: "10px", textAlign: "left" }}>Orders</th>
+                <th style={{ padding: "10px", textAlign: "left" }}>Units</th>
+                <th style={{ padding: "10px", textAlign: "left" }}>Total Spent</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              {clusterCustomers.map((customer) => (
+                <tr key={customer.customer_id}>
+                  <td style={{ padding: "10px" }}>{customer.customer_id}</td>
+                  <td style={{ padding: "10px" }}>{customer.total_orders}</td>
+                  <td style={{ padding: "10px" }}>
+                    {customer.total_units_purchased}
+                  </td>
+                 <td style={{ padding: "10px" }}>
+  ₹{customer.total_spent}
+</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    );
+  })}
+</div>
+    </>
+  )}
+</section>
       </section>
 {!loading && lowStockProducts.length > 0 && (
   <section className="products-panel">
@@ -300,6 +612,249 @@ const lowStockProducts = products.filter((product) => {
     ))}
   </section>
 )}
+
+<section className="products-panel">
+  <div className="panel-heading">
+    <div>
+      <p className="eyebrow">SMART INVENTORY</p>
+      <h2>Smart Reorder Recommendations</h2>
+    </div>
+
+    <button
+      className="refresh"
+      onClick={loadRecommendations}
+      disabled={recommendationsLoading}
+    >
+      {recommendationsLoading ? "Loading..." : "↻ Refresh"}
+    </button>
+  </div>
+
+  {recommendationsLoading ? (
+    <p className="empty">Loading recommendations...</p>
+  ) : recommendationsError ? (
+    <div className="message">{recommendationsError}</div>
+  ) : recommendations.length === 0 ? (
+    <div className="empty">
+      <h3>No reorder recommendations right now</h3>
+      <p>
+        Your active products currently don't require replenishment
+        based on recent sales.
+      </p>
+    </div>
+  ) : (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Product</th>
+            <th>Stock</th>
+            <th>Daily Sales</th>
+            <th>Days Remaining</th>
+            <th>Reorder Point</th>
+            <th>Suggested Qty</th>
+          </tr>
+        </thead>
+
+        <tbody>
+          {recommendations.map((item) => (
+            <tr key={item.product_id}>
+              <td>
+                <strong>{item.product_name}</strong>
+                <small className="description">
+                  {item.category}
+                </small>
+              </td>
+
+              <td>{item.current_stock}</td>
+              <td>{item.average_daily_sales}</td>
+              <td>{item.days_remaining}</td>
+              <td>{item.reorder_point}</td>
+
+              <td>
+                <span className="stock low">
+                  {item.suggested_reorder_quantity}
+                </span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )}
+</section>
+
+<section className="products-panel">
+  <div className="panel-heading">
+    <div>
+      <p className="eyebrow">AI & ANALYTICS</p>
+      <h2>Demand Forecasting</h2>
+    </div>
+  </div>
+
+  <div style={{ display: "flex", gap: "12px", flexWrap: "wrap", marginBottom: "20px" }}>
+    <select
+      value={forecastProductId}
+      onChange={(e) => setForecastProductId(e.target.value)}
+      style={{
+        padding: "12px",
+        borderRadius: "8px",
+        border: "1px solid #ddd",
+        minWidth: "220px",
+      }}
+    >
+      <option value="">Select a product</option>
+      {products.map((product) => (
+        <option
+          key={product._id || product.id}
+          value={product._id || product.id}
+        >
+          {product.name || product.title}
+        </option>
+      ))}
+    </select>
+
+    <button
+      className="refresh"
+      onClick={() => loadForecast(forecastProductId)}
+      disabled={!forecastProductId || forecastLoading}
+    >
+      {forecastLoading ? "Generating..." : "Generate Forecast"}
+    </button>
+  </div>
+
+  {forecastLoading && (
+    <p className="empty">Generating demand forecast...</p>
+  )}
+
+  {forecastError && (
+    <div className="message">{forecastError}</div>
+  )}
+
+  {forecastData && !forecastLoading && (
+    <div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "16px", marginBottom: "20px" }}>
+        <div className="metric-card">
+          <p>Current Stock</p>
+          <h3>{forecastData.current_stock}</h3>
+        </div>
+
+        <div className="metric-card">
+          <p>Average Daily Demand</p>
+          <h3>{forecastData.average_daily_demand}</h3>
+        </div>
+
+        <div className="metric-card">
+          <p>7-Day Forecast</p>
+          <h3>{forecastData.total_forecast_demand}</h3>
+        </div>
+
+        <div className="metric-card">
+          <p>Suggested Replenishment</p>
+          <h3>{forecastData.suggested_replenishment}</h3>
+        </div>
+      </div>
+
+      <p style={{ marginBottom: "12px" }}>
+        <strong>Product:</strong> {forecastData.product_name}
+      </p>
+
+      {forecastData.data_warning && (
+        <div className="message" style={{ marginBottom: "16px" }}>
+          {forecastData.data_warning}
+        </div>
+      )}
+
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Forecast Date</th>
+              <th>Predicted Demand</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            {forecastData.forecast.map((item) => (
+              <tr key={item.date}>
+                <td>{item.date}</td>
+                <td>{item.predicted_demand}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )}
+</section>
+
+<section className="products-panel">
+  <div className="panel-heading">
+    <div>
+      <p className="eyebrow">CUSTOMER INSIGHTS</p>
+      <h2>Customer Analytics</h2>
+    </div>
+    <button
+      className="add-product"
+      onClick={loadCustomerAnalytics}
+      disabled={customerAnalyticsLoading}
+    >
+      {customerAnalyticsLoading ? "Loading..." : "Load Customer Analytics"}
+    </button>
+  </div>
+
+  {customerAnalyticsError && (
+    <p style={{ color: "red" }}>{customerAnalyticsError}</p>
+  )}
+
+  {customerAnalytics && (
+    <>
+      <div className="analytics-grid">
+        <div className="analytics-card">
+          <p>Total Customers</p>
+          <h3>{customerAnalytics.total_customers}</h3>
+        </div>
+
+        <div className="analytics-card">
+          <p>Total Order Value</p>
+          <h3>₹{customerAnalytics.total_order_value}</h3>
+        </div>
+      </div>
+
+      <div style={{ overflowX: "auto", marginTop: "20px" }}>
+        <table style={{ width: "100%", borderCollapse: "collapse" }}>
+          <thead>
+            <tr>
+              <th style={{ padding: "12px", textAlign: "left" }}>Customer</th>
+              <th style={{ padding: "12px", textAlign: "left" }}>Email</th>
+              <th style={{ padding: "12px", textAlign: "left" }}>Orders</th>
+              <th style={{ padding: "12px", textAlign: "left" }}>Units Purchased</th>
+              <th style={{ padding: "12px", textAlign: "left" }}>Total Value</th>
+              <th style={{ padding: "12px", textAlign: "left" }}>Average Order Value</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            {customerAnalytics.customers.map((customer) => (
+              <tr key={customer.customer_id}>
+                <td style={{ padding: "12px" }}>{customer.customer_name}</td>
+                <td style={{ padding: "12px" }}>{customer.email}</td>
+                <td style={{ padding: "12px" }}>{customer.total_orders}</td>
+                <td style={{ padding: "12px" }}>{customer.total_units_purchased}</td>
+                <td style={{ padding: "12px" }}>
+                  ₹{customer.total_order_value}
+                </td>
+                <td style={{ padding: "12px" }}>
+                  ₹{customer.average_order_value}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  )}
+</section>
+
       <section className="products-panel">
         <div className="panel-heading">
           <div>

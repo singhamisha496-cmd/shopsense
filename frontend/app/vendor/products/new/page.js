@@ -24,6 +24,9 @@ export default function AddProductPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [categories, setCategories] = useState([]);
+const [parentCategoryId, setParentCategoryId] = useState("");
+const [selectedCategoryId, setSelectedCategoryId] = useState("");
 
   useEffect(() => {
     async function loadVendor() {
@@ -81,6 +84,32 @@ export default function AddProductPage() {
     loadVendor();
   }, []);
 
+    useEffect(() => {
+    async function loadCategories() {
+      try {
+        const savedToken = localStorage.getItem("shopsense_token");
+
+        const response = await fetch(`${API}/categories/`, {
+          headers: {
+            Authorization: `Bearer ${savedToken}`,
+          },
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.detail || "Could not load categories.");
+        }
+
+        setCategories(data);
+      } catch (err) {
+        setError(err.message || "Could not load categories.");
+      }
+    }
+
+    loadCategories();
+  }, []);
+
   function handleChange(event) {
     const { name, value } = event.target;
 
@@ -111,10 +140,10 @@ export default function AddProductPage() {
       return;
     }
 
-    if (!form.category.trim() || form.category.trim().length < 2) {
-      setError("Category must contain at least 2 characters.");
-      return;
-    }
+   if (!selectedCategoryId) {
+  setError("Please select a subcategory.");
+  return;
+}
 
     if (!Number.isFinite(price) || price <= 0) {
       setError("Enter a valid price greater than zero.");
@@ -130,13 +159,16 @@ export default function AddProductPage() {
 
     try {
       const payload = {
-        name: form.name.trim(),
-        description: form.description.trim() || null,
-        price,
-        category: form.category.trim(),
-        vendor_id: vendor._id,
-        stock_quantity: stock,
-      };
+  name: form.name.trim(),
+  description: form.description.trim() || null,
+  price,
+  category: categories.find(
+    (category) => category.id === selectedCategoryId
+  )?.name || "",
+  category_id: selectedCategoryId,
+  vendor_id: vendor._id,
+  stock_quantity: stock,
+};
 
       const response = await fetch(`${API}/products/`, {
         method: "POST",
@@ -290,21 +322,55 @@ export default function AddProductPage() {
                 required
               />
             </div>
+<div className="field">
+  <label htmlFor="parentCategory">Parent Category *</label>
+  <select
+    id="parentCategory"
+    value={parentCategoryId}
+    onChange={(e) => {
+      setParentCategoryId(e.target.value);
+      setSelectedCategoryId("");
+      setError("");
+    }}
+    required
+  >
+    <option value="">Select parent category</option>
+    {categories
+      .filter((category) => !category.parent_id)
+      .map((category) => (
+        <option key={category.id} value={category.id}>
+          {category.name}
+        </option>
+      ))}
+  </select>
+</div>
 
-            <div className="field">
-              <label htmlFor="category">Category *</label>
-              <input
-                id="category"
-                name="category"
-                type="text"
-                placeholder="e.g. Electronics"
-                value={form.category}
-                onChange={handleChange}
-                minLength={2}
-                maxLength={100}
-                required
-              />
-            </div>
+<div className="field">
+  <label htmlFor="category">Subcategory *</label>
+  <select
+    id="category"
+    value={selectedCategoryId}
+    onChange={(e) => {
+      setSelectedCategoryId(e.target.value);
+      setError("");
+    }}
+    disabled={!parentCategoryId}
+    required
+  >
+    <option value="">Select subcategory</option>
+    {categories
+      .filter(
+        (category) => category.parent_id === parentCategoryId
+      )
+      .map((category) => (
+        <option key={category.id} value={category.id}>
+          {category.name}
+        </option>
+      ))}
+  </select>
+  <small>Select a parent category first.</small>
+</div>
+            
           </div>
 
           <div className="field">
@@ -493,8 +559,9 @@ export default function AddProductPage() {
           font-weight: 700;
         }
 
-        .field input,
-        .field textarea {
+       .field input,
+.field textarea,
+.field select {
           width: 100%;
           padding: 13px 14px;
           border: 1px solid #dfe2ec;
@@ -508,7 +575,8 @@ export default function AddProductPage() {
         }
 
         .field input:focus,
-        .field textarea:focus {
+.field textarea:focus,
+.field select:focus {
           border-color: #7664e8;
           box-shadow: 0 0 0 3px #7664e81c;
         }
@@ -517,6 +585,25 @@ export default function AddProductPage() {
           resize: vertical;
           min-height: 100px;
         }
+
+        .field select {
+  width: 100%;
+  padding: 13px 14px;
+  border: 1px solid #dfe2ec;
+  border-radius: 9px;
+  background: white;
+  color: #20243a;
+  font: inherit;
+  font-size: 14px;
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.field select:disabled {
+  background: #f3f4f8;
+  color: #81869a;
+  cursor: not-allowed;
+}
 
         .field small {
           color: #81869a;

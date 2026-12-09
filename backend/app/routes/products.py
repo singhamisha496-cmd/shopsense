@@ -1,4 +1,3 @@
-
 from fastapi import APIRouter, Depends, HTTPException
 from app.database.connection import db
 from app.schemas.product import ProductCreate
@@ -8,6 +7,34 @@ from bson import ObjectId
 router = APIRouter(prefix="/products", tags=["Products"])
 
 
+# Validate category and return its database document.
+def validate_category(category_id):
+    if not category_id:
+        raise HTTPException(
+            status_code=400,
+            detail="Category ID is required."
+        )
+
+    if not ObjectId.is_valid(category_id):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid category ID format."
+        )
+
+    category = db.categories.find_one({
+        "_id": ObjectId(category_id),
+        "status": "active"
+    })
+
+    if not category:
+        raise HTTPException(
+            status_code=404,
+            detail="Category not found or inactive."
+        )
+
+    return category
+
+
 @router.post("/")
 def create_product(
     product: ProductCreate,
@@ -15,6 +42,7 @@ def create_product(
 ):
     product_data = product.model_dump()
 
+    # Validate vendor ID.
     if not ObjectId.is_valid(product_data["vendor_id"]):
         raise HTTPException(
             status_code=400,
@@ -38,12 +66,21 @@ def create_product(
                 detail="You can only create products for your own vendor account."
             )
 
+    # Validate and link category.
+    category = validate_category(product_data.get("category_id"))
+
+    product_data["category"] = category["name"]
+    product_data["category_id"] = category["_id"]
+    product_data["vendor_id"] = vendor_id
     product_data["status"] = "active"
+
     result = db.products.insert_one(product_data)
 
     return {
         "message": "Product created successfully",
         "product_id": str(result.inserted_id),
+        "category": category["name"],
+        "category_id": str(category["_id"]),
         "status": "active"
     }
 
@@ -58,6 +95,12 @@ def get_products(
 
     for product in products:
         product["_id"] = str(product["_id"])
+
+        if isinstance(product.get("vendor_id"), ObjectId):
+            product["vendor_id"] = str(product["vendor_id"])
+
+        if isinstance(product.get("category_id"), ObjectId):
+            product["category_id"] = str(product["category_id"])
 
     return products
 
@@ -75,6 +118,7 @@ def update_product(
         )
 
     product_object_id = ObjectId(product_id)
+
     existing_product = db.products.find_one(
         {"_id": product_object_id}
     )
@@ -116,6 +160,7 @@ def update_product(
 
     product_data = product.model_dump()
 
+    # Validate new vendor.
     if not ObjectId.is_valid(product_data["vendor_id"]):
         raise HTTPException(
             status_code=400,
@@ -138,7 +183,14 @@ def update_product(
                 detail="You can only assign products to your own vendor account."
             )
 
-    # Preserve the existing product status.
+    # Validate category.
+    category = validate_category(product_data.get("category_id"))
+
+    product_data["category"] = category["name"]
+    product_data["category_id"] = category["_id"]
+    product_data["vendor_id"] = new_vendor_id
+
+    # Preserve existing product status.
     product_data["status"] = existing_product.get("status", "active")
 
     db.products.update_one(
@@ -148,7 +200,9 @@ def update_product(
 
     return {
         "message": "Product updated successfully",
-        "product_id": product_id
+        "product_id": product_id,
+        "category": category["name"],
+        "category_id": str(category["_id"])
     }
 
 
@@ -167,7 +221,7 @@ def delete_product(
 
     product_object_id = ObjectId(product_id)
 
-    # First, verify that the product exists.
+    # Verify that the product exists.
     existing_product = db.products.find_one(
         {"_id": product_object_id}
     )
@@ -178,7 +232,6 @@ def delete_product(
             detail="Product not found."
         )
 
-    # Admins can delete any product.
     # Vendors can delete only products linked to their own profile.
     if current_user["role"] == "vendor":
         existing_vendor_id = existing_product.get("vendor_id")

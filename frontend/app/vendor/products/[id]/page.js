@@ -24,6 +24,9 @@ export default function EditProductPage() {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] = useState("error");
+  const [categories, setCategories] = useState([]);
+const [parentCategoryId, setParentCategoryId] = useState("");
+const [selectedCategoryId, setSelectedCategoryId] = useState("");
 
   // Load product details
   useEffect(() => {
@@ -91,6 +94,18 @@ export default function EditProductPage() {
           vendor_id: vendorId,
           stock_quantity: product.stock_quantity ?? 0,
         });
+
+if (product.category_id) {
+  const existingCategory = categories.find(
+    (category) => category.id === String(product.category_id)
+  );
+
+  if (existingCategory) {
+    setSelectedCategoryId(existingCategory.id);
+    setParentCategoryId(existingCategory.parent_id || "");
+  }
+}
+
       } catch (error) {
         if (!cancelled) {
           setMessage(error.message || "Product load karne mein error aaya.");
@@ -109,6 +124,48 @@ export default function EditProductPage() {
       cancelled = true;
     };
   }, [id, router]);
+
+  useEffect(() => {
+  async function loadCategories() {
+    try {
+      const token = localStorage.getItem("shopsense_token");
+
+      const response = await fetch(`${API}/categories/`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.detail || "Could not load categories.");
+      }
+
+      setCategories(data);
+    } catch (error) {
+      setMessage(error.message || "Could not load categories.");
+      setMessageType("error");
+    }
+  }
+
+  loadCategories();
+}, []);
+
+useEffect(() => {
+  if (!categories.length || !form.category) return;
+
+  const existingCategory = categories.find(
+    (category) =>
+      category.name === form.category &&
+      category.parent_id
+  );
+
+  if (existingCategory) {
+    setSelectedCategoryId(existingCategory.id);
+    setParentCategoryId(existingCategory.parent_id);
+  }
+}, [categories, form.category]);
 
   function handleChange(event) {
     const { name, value } = event.target;
@@ -161,14 +218,15 @@ export default function EditProductPage() {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({
-          name: form.name.trim(),
-          description: form.description.trim(),
-          price,
-          category: form.category.trim(),
-          vendor_id: form.vendor_id,
-          stock_quantity: stock,
-        }),
+       body: JSON.stringify({
+  name: form.name.trim(),
+  description: form.description.trim(),
+  price,
+  category: form.category.trim(),
+  category_id: selectedCategoryId,
+  vendor_id: form.vendor_id,
+  stock_quantity: stock,
+}),
       });
 
       const result = await response.json().catch(() => null);
@@ -287,21 +345,69 @@ export default function EditProductPage() {
             />
           </div>
 
-          <div style={styles.field}>
-            <label htmlFor="category" style={styles.label}>
-              Category
-            </label>
-            <input
-              id="category"
-              name="category"
-              type="text"
-              value={form.category}
-              onChange={handleChange}
-              required
-              style={styles.input}
-            />
-          </div>
+          
+<div style={styles.field}>
+  <label htmlFor="parentCategory" style={styles.label}>
+    Parent Category
+  </label>
 
+  <select
+    id="parentCategory"
+    value={parentCategoryId}
+    onChange={(e) => {
+      setParentCategoryId(e.target.value);
+      setSelectedCategoryId("");
+    }}
+    style={styles.input}
+    required
+  >
+    <option value="">Select parent category</option>
+
+    {categories
+      .filter((category) => !category.parent_id)
+      .map((category) => (
+        <option key={category.id} value={category.id}>
+          {category.name}
+        </option>
+      ))}
+  </select>
+</div>
+
+<div style={styles.field}>
+  <label htmlFor="category" style={styles.label}>
+    Subcategory
+  </label>
+
+  <select
+    id="category"
+    value={selectedCategoryId}
+    onChange={(e) => {
+      setSelectedCategoryId(e.target.value);
+      setForm((previous) => ({
+        ...previous,
+        category:
+          categories.find(
+            (category) => category.id === e.target.value
+          )?.name || "",
+      }));
+    }}
+    disabled={!parentCategoryId}
+    style={styles.input}
+    required
+  >
+    <option value="">Select subcategory</option>
+
+    {categories
+      .filter(
+        (category) => category.parent_id === parentCategoryId
+      )
+      .map((category) => (
+        <option key={category.id} value={category.id}>
+          {category.name}
+        </option>
+      ))}
+  </select>
+</div>
           <div style={styles.field}>
             <label htmlFor="stock_quantity" style={styles.label}>
               Stock Quantity

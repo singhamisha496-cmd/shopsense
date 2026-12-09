@@ -1,6 +1,5 @@
 
 from fastapi import APIRouter, Depends, HTTPException, status
-
 from app.schemas.user import UserSignup, UserLogin
 from app.services.auth_service import create_user, authenticate_user
 from app.security import create_access_token

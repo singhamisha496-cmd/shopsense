@@ -1,4 +1,4 @@
-
+from datetime import datetime, timezone, timedelta
 from fastapi import APIRouter
 from app.database.connection import db
 
@@ -63,3 +63,270 @@ def top_products():
         item["total_revenue"] = round(item["total_revenue"], 2)
 
     return results
+@router.get("/inventory-turnover")
+def inventory_turnover():
+
+    end_date = datetime.now(timezone.utc)
+    start_date = end_date - timedelta(days=30)
+
+    products = list(db.products.find())
+    results = []
+
+    for product in products:
+        product_id = product["_id"]
+
+        # Fetch completed sales in last 30 days
+        sales = list(db.transactions.find({
+            "product_id": str(product_id),
+            "payment_status": "completed",
+            "created_at": {
+                "$gte": start_date,
+                "$lte": end_date
+            }
+        }))
+
+        units_sold = sum(
+            sale.get("quantity", 0)
+            for sale in sales
+        )
+
+        # Fetch restocking movements in last 30 days
+        restock_movements = list(db.inventory_movements.find({
+            "product_id": product_id,
+            "action": "restock",
+            "created_at": {
+                "$gte": start_date,
+                "$lte": end_date
+            }
+        }))
+
+        restocked_units = sum(
+            movement.get("quantity", 0)
+            for movement in restock_movements
+        )
+
+        current_stock = product.get("stock_quantity", 0)
+
+        # Estimate opening stock
+        opening_stock = (
+            current_stock - restocked_units + units_sold
+        )
+
+        average_inventory = (
+            opening_stock + current_stock
+        ) / 2
+
+        if average_inventory > 0:
+            turnover_ratio = units_sold / average_inventory
+        else:
+            turnover_ratio = 0
+
+        if turnover_ratio >= 2:
+            movement_status = "Fast Moving"
+        elif turnover_ratio >= 1:
+            movement_status = "Moderate Moving"
+        else:
+            movement_status = "Slow Moving"
+
+        results.append({
+            "product_id": str(product_id),
+            "product_name": product.get("name", "Unknown Product"),
+            "units_sold": units_sold,
+            "restocked_units": restocked_units,
+            "current_stock": current_stock,
+            "opening_stock": opening_stock,
+            "average_inventory": round(average_inventory, 2),
+            "inventory_turnover_ratio": round(turnover_ratio, 2),
+            "movement_status": movement_status
+        })
+
+    return {
+        "period": "Last 30 Days",
+        "start_date": start_date.isoformat(),
+        "end_date": end_date.isoformat(),
+        "total_products": len(results),
+        "inventory_turnover": results
+   }
+
+@router.get("/customer-analytics")
+def customer_analytics():
+
+    transactions = list(db.transactions.find({
+        "payment_status": "completed"
+    }))
+
+    customer_data = {}
+
+    for transaction in transactions:
+        customer_id = transaction.get("customer_id")
+
+        if not customer_id:
+            continue
+
+        if customer_id not in customer_data:
+            customer_data[customer_id] = {
+                "customer_id": customer_id,
+                "total_orders": 0,
+                "total_units_purchased": 0,
+                "total_spent": 0
+            }
+
+        customer_data[customer_id]["total_orders"] += 1
+
+        customer_data[customer_id]["total_units_purchased"] += (
+            transaction.get("quantity", 0)
+        )
+
+        customer_data[customer_id]["total_spent"] += (
+            transaction.get("total_amount", 0)
+        )
+
+    customers = list(customer_data.values())
+
+    total_customers = len(customers)
+
+    repeat_customers = sum(
+        1 for customer in customers
+        if customer["total_orders"] > 1
+    )
+
+    total_revenue = sum(
+        customer["total_spent"]
+        for customer in customers
+    )
+
+    total_orders = sum(
+        customer["total_orders"]
+        for customer in customers
+    )
+
+    for customer in customers:
+        customer["total_spent"] = round(
+            customer["total_spent"], 2
+        )
+
+    customers.sort(
+        key=lambda customer: customer["total_spent"],
+        reverse=True
+    )
+
+    return {
+        "total_customers": total_customers,
+        "repeat_customers": repeat_customers,
+        "new_or_one_time_customers": (
+            total_customers - repeat_customers
+        ),
+        "total_orders": total_orders,
+        "total_revenue": round(total_revenue, 2),
+        "currency": "INR",
+        "customers": customers
+    }
+@router.get("/customer-segmentation")
+def customer_segmentation():
+    from sklearn.cluster import KMeans
+    from sklearn.preprocessing import StandardScaler
+
+    transactions = list(db.transactions.find({
+        "payment_status": "completed"
+    }))
+
+    customer_data = {}
+
+    for transaction in transactions:
+        customer_id = transaction.get("customer_id")
+
+        if not customer_id:
+            continue
+
+        if customer_id not in customer_data:
+            customer_data[customer_id] = {
+                "customer_id": customer_id,
+                "total_orders": 0,
+                "total_units_purchased": 0,
+                "total_spent": 0
+            }
+
+        customer_data[customer_id]["total_orders"] += 1
+        customer_data[customer_id]["total_units_purchased"] += (
+            transaction.get("quantity", 0)
+        )
+        customer_data[customer_id]["total_spent"] += (
+            transaction.get("total_amount", 0)
+        )
+
+    customers = list(customer_data.values())
+
+    if len(customers) < 2:
+        return {
+            "message": "At least 2 customers are required for segmentation.",
+            "total_customers": len(customers),
+            "segments": []
+        }
+
+    features = [
+        [
+            customer["total_spent"],
+            customer["total_orders"],
+            customer["total_units_purchased"]
+        ]
+        for customer in customers
+    ]
+
+    scaler = StandardScaler()
+    scaled_features = scaler.fit_transform(features)
+
+    number_of_clusters = min(3, len(customers))
+
+    model = KMeans(
+        n_clusters=number_of_clusters,
+        random_state=42,
+        n_init=10
+    )
+
+    cluster_labels = model.fit_predict(scaled_features)
+
+    for index, customer in enumerate(customers):
+        customer["cluster"] = int(cluster_labels[index])
+
+    cluster_summary = {}
+
+    for customer in customers:
+        cluster_id = customer["cluster"]
+
+        if cluster_id not in cluster_summary:
+            cluster_summary[cluster_id] = {
+                "cluster": cluster_id,
+                "customers": 0,
+                "total_spent": 0,
+                "total_orders": 0,
+                "total_units_purchased": 0
+            }
+
+        cluster_summary[cluster_id]["customers"] += 1
+        cluster_summary[cluster_id]["total_spent"] += (
+            customer["total_spent"]
+        )
+        cluster_summary[cluster_id]["total_orders"] += (
+            customer["total_orders"]
+        )
+        cluster_summary[cluster_id]["total_units_purchased"] += (
+            customer["total_units_purchased"]
+        )
+
+    segments = list(cluster_summary.values())
+
+    for segment in segments:
+        segment["total_spent"] = round(segment["total_spent"], 2)
+
+    return {
+        "algorithm": "K-Means",
+        "features_used": [
+            "total_spent",
+            "total_orders",
+            "total_units_purchased"
+        ],
+        "total_customers": len(customers),
+        "number_of_clusters": number_of_clusters,
+        "segments": segments,
+        "customers": customers
+    }

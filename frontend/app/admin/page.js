@@ -24,9 +24,13 @@ const menuItems = [
   { name: "Dashboard", icon: "▦" },
   { name: "Vendors", icon: "♙" },
   { name: "Products", icon: "▣" },
-  { name: "Inventory", icon: "▤" },
-  { name: "Transactions", icon: "↔" },
+ { name: "Inventory", icon: "▤" },
+{ name: "Warehouses", icon: "▧" },
+{ name: "Inventory Turnover", icon: "⟳" },
+{ name: "Transactions", icon: "↔" },
   { name: "Analytics", icon: "▥" },
+  { name: "Customers", icon: "♧" },
+  { name: "Recommendations", icon: "✦" },
 ];
 const chartColors = ["#4F46E5", "#10B981", "#F59E0B", "#EC4899", "#8B5CF6"];
 
@@ -52,13 +56,40 @@ export default function Home() {
   const [vendors, setVendors] = useState([]);
   const [vendorSearch, setVendorSearch] = useState("");
   const [products, setProducts] = useState([]);
+  const [turnoverData, setTurnoverData] = useState([]);
+const [turnoverLoading, setTurnoverLoading] = useState(false);
+const [turnoverError, setTurnoverError] = useState("");
+const [turnoverPeriod, setTurnoverPeriod] = useState("");
   const [inventory, setInventory] = useState([]);
   const [transactions, setTransactions] = useState([]);
 
   const [loading, setLoading] = useState(true);
   const [apiError, setApiError] = useState("");
 
+const [stockMovements, setStockMovements] = useState([]);
+const [warehouses, setWarehouses] = useState([]);
+const [warehouseLoading, setWarehouseLoading] = useState(false);
+const [selectedWarehouse, setSelectedWarehouse] = useState("");
+const [warehouseInventory, setWarehouseInventory] = useState([]);
+const [transferProduct, setTransferProduct] = useState("");
+const [transferSource, setTransferSource] = useState("");
+const [transferDestination, setTransferDestination] = useState("");
+const [transferQuantity, setTransferQuantity] = useState("");
+const [transferLoading, setTransferLoading] = useState(false);
+const [transferMessage, setTransferMessage] = useState("");
 
+const [transferHistory, setTransferHistory] = useState([]);
+const [transferHistoryLoading, setTransferHistoryLoading] = useState(false);
+const [warehouseInventoryLoading, setWarehouseInventoryLoading] = useState(false);
+const [warehouseInventoryError, setWarehouseInventoryError] = useState("");
+const [warehouseError, setWarehouseError] = useState("");
+const [showWarehouseForm, setShowWarehouseForm] = useState(false);
+const [warehouseName, setWarehouseName] = useState("");
+const [warehouseLocation, setWarehouseLocation] = useState("");
+const [warehouseAddress, setWarehouseAddress] = useState("");
+const [warehouseVendor, setWarehouseVendor] = useState("");
+const [warehouseMessage, setWarehouseMessage] = useState("");
+const [warehouseSaving, setWarehouseSaving] = useState(false);
 const getRevenueChartData = (transactions, period) => {
   const now = new Date();
   const data = [];
@@ -216,9 +247,49 @@ const response = await fetch(url, {
     }
   }, []);
 
-  useEffect(() => {
-    loadDashboard();
-  }, [loadDashboard]);
+  const loadInventoryTurnover = async () => {
+  try {
+    setTurnoverLoading(true);
+    setTurnoverError("");
+
+    const response = await fetch(
+      `${API}/analytics/inventory-turnover`
+    );
+
+    if (!response.ok) {
+      throw new Error("Failed to fetch inventory turnover data");
+    }
+
+    const data = await response.json();
+
+    setTurnoverData(
+      Array.isArray(data.inventory_turnover)
+        ? data.inventory_turnover
+        : []
+    );
+
+setTurnoverPeriod(data.period || "Last 30 Days");
+
+  } catch (error) {
+    console.error("Inventory Turnover Error:", error);
+    setTurnoverError(error.message);
+  } finally {
+    setTurnoverLoading(false);
+  }
+};
+
+useEffect(() => {
+  loadDashboard();
+  loadStockMovements();
+  loadTransferHistory();
+  loadWarehouses();
+}, [loadDashboard]);
+
+useEffect(() => {
+  if (active === "Inventory Turnover") {
+    loadInventoryTurnover();
+  }
+}, [active]);
 
   const activeVendors = vendors.filter(
     (vendor) => (vendor.status || "active") === "active"
@@ -394,21 +465,21 @@ const updateStock = async (event) => {
   setStockMessage("");
 
   try {
-    const response = await fetch(
-      `${API}/inventory/${stockProductId}/adjust`,
-      {
-        method: "PATCH",
-        headers: {
-  "Content-Type": "application/json",
-  Authorization: `Bearer ${localStorage.getItem("shopsense_token")}`,
-},
-        body: JSON.stringify({
-  quantity: Math.abs(Number(stockChange)),
-  action: Number(stockChange) >= 0 ? "restock" : "sale",
-}),
-      }
-    );
-
+    
+const response = await fetch(
+  `${API}/inventory/${stockProductId}/adjust`,
+  {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${localStorage.getItem("shopsense_token")}`,
+    },
+    body: JSON.stringify({
+      quantity: Math.abs(Number(stockChange)),
+      action: Number(stockChange) >= 0 ? "restock" : "sale",
+    }),
+  }
+);
     const data = await response.json();
 
     if (!response.ok) {
@@ -428,7 +499,221 @@ const updateStock = async (event) => {
     setStockSaving(false);
   }
 };
+  const loadStockMovements = async () => {
+  try {
+    const response = await fetch(`${API}/inventory/movements`, {
+      headers: {
+        Authorization: `Bearer ${localStorage.getItem("shopsense_token")}`,
+      },
+    });
 
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error("Unable to load stock movements");
+    }
+
+    setStockMovements(data.movements || []);
+  } catch (error) {
+    console.error("Stock movements error:", error);
+  }
+};
+const loadWarehouses = async () => {
+  setWarehouseLoading(true);
+  setWarehouseError("");
+
+  try {
+    const token = localStorage.getItem("shopsense_token");
+
+    const response = await fetch(`${API}/warehouses/`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(
+        data.detail || "Unable to load warehouses."
+      );
+    }
+
+    setWarehouses(data.warehouses || []);
+  } catch (error) {
+    setWarehouseError(error.message);
+  } finally {
+    setWarehouseLoading(false);
+  }
+};
+const loadWarehouseInventory = async (warehouseId) => {
+  if (!warehouseId) {
+    setWarehouseInventory([]);
+    return;
+  }
+
+  setWarehouseInventoryLoading(true);
+  setWarehouseInventoryError("");
+
+  try {
+    const token = localStorage.getItem("shopsense_token");
+
+    const response = await fetch(
+      `${API}/warehouses/${warehouseId}/inventory`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(
+        data.detail || "Unable to load warehouse inventory."
+      );
+    }
+
+    setWarehouseInventory(data.inventory || []);
+  } catch (error) {
+    setWarehouseInventoryError(error.message);
+  } finally {
+    setWarehouseInventoryLoading(false);
+  }
+};
+const loadTransferHistory = async () => {
+  setTransferHistoryLoading(true);
+
+  try {
+    const token = localStorage.getItem("shopsense_token");
+
+    const response = await fetch(`${API}/warehouses/transfers`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.detail || "Unable to load transfer history.");
+    }
+
+    setTransferHistory(data.transfers || []);
+  } catch (error) {
+    console.error("Transfer history error:", error);
+  } finally {
+    setTransferHistoryLoading(false);
+  }
+};
+
+const handleStockTransfer = async (e) => {
+  e.preventDefault();
+  setTransferMessage("");
+
+  if (!transferProduct || !transferSource || !transferDestination || !transferQuantity) {
+    setTransferMessage("Please fill all transfer details.");
+    return;
+  }
+
+  if (transferSource === transferDestination) {
+    setTransferMessage("Source and destination warehouses must be different.");
+    return;
+  }
+
+  if (Number(transferQuantity) <= 0) {
+    setTransferMessage("Quantity must be greater than zero.");
+    return;
+  }
+
+  setTransferLoading(true);
+
+  try {
+    const token = localStorage.getItem("shopsense_token");
+
+    const response = await fetch(`${API}/warehouses/transfer-stock`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        product_id: transferProduct,
+        source_warehouse_id: transferSource,
+        destination_warehouse_id: transferDestination,
+        quantity: Number(transferQuantity),
+      }),
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.detail || "Stock transfer failed.");
+    }
+
+    setTransferMessage("Stock transferred successfully!");
+
+    setTransferQuantity("");
+    await loadTransferHistory();
+
+    if (selectedWarehouse === transferSource || selectedWarehouse === transferDestination) {
+      await loadWarehouseInventory(selectedWarehouse);
+    }
+
+    await loadDashboard();
+  } catch (error) {
+    setTransferMessage(error.message);
+  } finally {
+    setTransferLoading(false);
+  }
+};
+const addWarehouse = async (event) => {
+  event.preventDefault();
+  setWarehouseSaving(true);
+  setWarehouseMessage("");
+
+  try {
+    const token = localStorage.getItem("shopsense_token");
+
+    const response = await fetch(`${API}/warehouses/`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        name: warehouseName,
+        location: warehouseLocation,
+        address: warehouseAddress,
+        vendor_id: warehouseVendor,
+      }),
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(
+        typeof data.detail === "string"
+          ? data.detail
+          : JSON.stringify(data.detail || "Unable to add warehouse.")
+      );
+    }
+
+    setWarehouseMessage("Warehouse added successfully!");
+    setWarehouseName("");
+    setWarehouseLocation("");
+    setWarehouseAddress("");
+    setWarehouseVendor("");
+    setShowWarehouseForm(false);
+
+    await loadWarehouses();
+  } catch (error) {
+    setWarehouseMessage(error.message);
+  } finally {
+    setWarehouseSaving(false);
+  }
+};
 const [showProductForm, setShowProductForm] = useState(false);
 const [productName, setProductName] = useState("");
 const [productDescription, setProductDescription] = useState("");
@@ -955,6 +1240,602 @@ const response = await fetch(`${API}/vendors/`, {
     </div>
   </section>
 )}
+{active === "Warehouses" && (
+  <section className="mb-6 rounded-2xl border border-slate-100 bg-white p-5 shadow-sm sm:p-6">
+    <div className="mb-5">
+      <h3 className="text-lg font-bold text-slate-900">
+        Warehouse Management
+      </h3>
+      <p className="mt-1 text-sm text-slate-500">
+        Manage your warehouses and storage locations.
+      </p>
+    </div>
+    <div className="mb-5 rounded-xl bg-slate-50 p-4">
+  <label className="mb-2 block text-sm font-semibold text-slate-700">
+    Select Warehouse
+  </label>
+
+  <select
+    value={selectedWarehouse}
+    onChange={(e) => {
+      const warehouseId = e.target.value;
+      setSelectedWarehouse(warehouseId);
+      loadWarehouseInventory(warehouseId);
+    }}
+    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm"
+  >
+    <option value="">Choose a warehouse</option>
+    {warehouses.map((warehouse) => (
+      <option key={warehouse._id} value={warehouse._id}>
+        {warehouse.name}
+      </option>
+    ))}
+  </select>
+</div>
+
+{warehouseInventoryError && (
+  <p className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+    {warehouseInventoryError}
+  </p>
+)}
+
+<div className="mb-6 overflow-x-auto rounded-xl border border-slate-100">
+  <h4 className="p-4 font-bold text-slate-900">
+    Warehouse-wise Stock
+  </h4>
+
+  {warehouseInventoryLoading ? (
+    <p className="p-4 text-sm text-slate-500">
+      Loading inventory...
+    </p>
+  ) : (
+    <table className="w-full min-w-[500px] text-left text-sm">
+      <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+        <tr>
+          <th className="px-4 py-3">Product</th>
+          <th className="px-4 py-3">Warehouse</th>
+          <th className="px-4 py-3">Quantity</th>
+        </tr>
+      </thead>
+      <tbody>
+        {warehouseInventory.map((item) => (
+          <tr key={item._id} className="border-t border-slate-100">
+            <td className="px-4 py-3 font-semibold">
+              {item.product_name}
+            </td>
+            <td className="px-4 py-3">
+              {item.warehouse_name}
+            </td>
+            <td className="px-4 py-3 font-bold">
+              {item.quantity}
+            </td>
+          </tr>
+        ))}
+
+        {selectedWarehouse && warehouseInventory.length === 0 && (
+          <tr>
+            <td colSpan={3} className="px-4 py-5 text-center text-slate-500">
+              No inventory found in this warehouse.
+            </td>
+          </tr>
+        )}
+
+        {!selectedWarehouse && (
+          <tr>
+            <td colSpan={3} className="px-4 py-5 text-center text-slate-500">
+              Select a warehouse to view its stock.
+            </td>
+          </tr>
+        )}
+      </tbody>
+    </table>
+  )}
+</div>
+{/* Stock Transfer Form */}
+<div className="mb-6 rounded-xl border border-slate-200 bg-white p-5">
+  <h3 className="mb-4 text-lg font-bold text-slate-900">
+    Transfer Stock Between Warehouses
+  </h3>
+
+  <form
+    onSubmit={handleStockTransfer}
+    className="grid grid-cols-1 gap-4 sm:grid-cols-2"
+  >
+    {/* Select Product */}
+    <select
+      required
+      value={transferProduct}
+      onChange={(e) => setTransferProduct(e.target.value)}
+      className="rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm"
+    >
+      <option value="">Select Product</option>
+      {products.map((product) => (
+        <option key={product._id} value={product._id}>
+          {product.name}
+        </option>
+      ))}
+    </select>
+
+    {/* Source Warehouse */}
+    <select
+      required
+      value={transferSource}
+      onChange={(e) => setTransferSource(e.target.value)}
+      className="rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm"
+    >
+      <option value="">Source Warehouse</option>
+      {warehouses.map((warehouse) => (
+        <option key={warehouse._id} value={warehouse._id}>
+          {warehouse.name}
+        </option>
+      ))}
+    </select>
+
+    {/* Destination Warehouse */}
+    <select
+      required
+      value={transferDestination}
+      onChange={(e) => setTransferDestination(e.target.value)}
+      className="rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm"
+    >
+      <option value="">Destination Warehouse</option>
+      {warehouses.map((warehouse) => (
+        <option key={warehouse._id} value={warehouse._id}>
+          {warehouse.name}
+        </option>
+      ))}
+    </select>
+
+    {/* Transfer Quantity */}
+    <input
+      required
+      type="number"
+      min="1"
+      value={transferQuantity}
+      onChange={(e) => setTransferQuantity(e.target.value)}
+      placeholder="Transfer Quantity"
+      className="rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm"
+    />
+
+    {/* Transfer Button */}
+    <button
+      type="submit"
+      disabled={transferLoading}
+      className="rounded-lg bg-indigo-600 px-4 py-3 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60 sm:col-span-2"
+    >
+      {transferLoading ? "Transferring..." : "Transfer Stock"}
+    </button>
+
+    {/* Transfer Message */}
+    {transferMessage && (
+      <p className="text-sm font-medium sm:col-span-2">
+        {transferMessage}
+      </p>
+    )}
+  </form>
+</div>
+<div className="mb-5 flex justify-end">
+  <button
+    type="button"
+    onClick={() => {
+      setShowWarehouseForm(!showWarehouseForm);
+      setWarehouseMessage("");
+    }}
+    className="rounded-lg bg-indigo-600 px-4 py-3 text-sm font-semibold text-white hover:bg-indigo-700"
+  >
+    {showWarehouseForm ? "Cancel" : "+ Add Warehouse"}
+  </button>
+</div>
+
+{showWarehouseForm && (
+  <form
+    onSubmit={addWarehouse}
+    className="mb-6 grid grid-cols-1 gap-4 rounded-xl bg-slate-50 p-4 sm:grid-cols-2"
+  >
+    <input
+      required
+      value={warehouseName}
+      onChange={(e) => setWarehouseName(e.target.value)}
+      placeholder="Warehouse name"
+      className="rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm"
+    />
+
+    <input
+      required
+      value={warehouseLocation}
+      onChange={(e) => setWarehouseLocation(e.target.value)}
+      placeholder="Location (e.g. Bhubaneswar, Odisha)"
+      className="rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm"
+    />
+
+    <input
+      required
+      value={warehouseAddress}
+      onChange={(e) => setWarehouseAddress(e.target.value)}
+      placeholder="Full address"
+      className="rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm"
+    />
+
+    <select
+      required
+      value={warehouseVendor}
+      onChange={(e) => setWarehouseVendor(e.target.value)}
+      className="rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm"
+    >
+      <option value="">Select vendor</option>
+      {vendors.map((vendor) => (
+        <option key={vendor._id} value={vendor._id}>
+          {vendor.business_name || vendor.name}
+        </option>
+      ))}
+    </select>
+
+    <button
+      type="submit"
+      disabled={warehouseSaving}
+      className="rounded-lg bg-emerald-600 px-4 py-3 text-sm font-semibold text-white disabled:opacity-60 sm:col-span-2"
+    >
+      {warehouseSaving ? "Saving..." : "Create Warehouse"}
+    </button>
+    {/* Stock Transfer History */}
+<div className="mb-6 overflow-x-auto rounded-xl border border-slate-100 bg-white">
+  <div className="flex items-center justify-between p-4">
+    <h3 className="text-lg font-bold text-slate-900">
+      Stock Transfer History
+    </h3>
+
+    <button
+      type="button"
+      onClick={loadTransferHistory}
+      className="rounded-lg bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-600 hover:bg-indigo-100"
+    >
+      Refresh
+    </button>
+  </div>
+
+  {transferHistoryLoading ? (
+    <p className="p-4 text-sm text-slate-500">
+      Loading transfer history...
+    </p>
+  ) : (
+    <table className="w-full min-w-[700px] text-left text-sm">
+      <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+        <tr>
+          <th className="px-4 py-3">Product</th>
+          <th className="px-4 py-3">Source</th>
+          <th className="px-4 py-3">Destination</th>
+          <th className="px-4 py-3">Quantity</th>
+          <th className="px-4 py-3">Status</th>
+          <th className="px-4 py-3">Date</th>
+        </tr>
+      </thead>
+
+      <tbody>
+        {transferHistory.map((item) => (
+          <tr key={item._id} className="border-t border-slate-100">
+            <td className="px-4 py-3 font-semibold">
+              {item.product_name}
+            </td>
+            <td className="px-4 py-3">
+              {item.source_warehouse_name}
+            </td>
+            <td className="px-4 py-3">
+              {item.destination_warehouse_name}
+            </td>
+            <td className="px-4 py-3 font-bold">
+              {item.quantity}
+            </td>
+            <td className="px-4 py-3">
+              <span className="rounded-full bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-700">
+                {item.status}
+              </span>
+            </td>
+            <td className="px-4 py-3 text-slate-500">
+              {item.created_at
+                ? new Date(item.created_at).toLocaleString()
+                : "—"}
+            </td>
+          </tr>
+        ))}
+
+        {transferHistory.length === 0 && (
+          <tr>
+            <td colSpan={6} className="px-4 py-5 text-center text-slate-500">
+              No stock transfers found.
+            </td>
+          </tr>
+        )}
+      </tbody>
+    </table>
+  )}
+</div>
+
+    {warehouseMessage && (
+      <p className="text-sm sm:col-span-2">{warehouseMessage}</p>
+    )}
+  </form>
+)}
+    {warehouseError && (
+      <p className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+        {warehouseError}
+      </p>
+    )}
+
+    {warehouseLoading ? (
+      <p className="py-6 text-center text-slate-500">
+        Loading warehouses...
+      </p>
+    ) : (
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        {warehouses.map((warehouse) => (
+          <div
+            key={warehouse._id}
+            className="rounded-xl border border-slate-200 p-5"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <h4 className="font-bold text-slate-900">
+                {warehouse.name}
+              </h4>
+              <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
+                {warehouse.status}
+              </span>
+            </div>
+
+            <p className="mt-3 text-sm text-slate-600">
+              Location: {warehouse.location}
+            </p>
+            <p className="mt-1 text-sm text-slate-600">
+              Address: {warehouse.address}
+            </p>
+          </div>
+        ))}
+
+        {warehouses.length === 0 && (
+          <p className="text-sm text-slate-500">
+            No warehouses found.
+          </p>
+        )}
+      </div>
+    )}
+  </section>
+)}
+
+{active === "Inventory Turnover" && (
+  <section className="mb-6 rounded-2xl border border-slate-100 bg-white p-5 shadow-sm sm:p-6">
+    <div className="mb-6">
+      <h3 className="text-lg font-bold text-slate-900">
+        Inventory Turnover Analytics
+      </h3>
+     <p className="mt-1 text-sm text-slate-500">
+  Inventory performance for {turnoverPeriod || "Last 30 Days"}
+</p>
+    </div>
+
+    <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+  <div className="rounded-xl bg-indigo-50 p-5">
+    <p className="text-sm font-medium text-indigo-600">
+      Total Products
+    </p>
+    <h3 className="mt-2 text-3xl font-bold text-indigo-900">
+      {turnoverData.length}
+    </h3>
+  </div>
+
+  <div className="rounded-xl bg-emerald-50 p-5">
+    <p className="text-sm font-medium text-emerald-600">
+      Fast Moving
+    </p>
+    <h3 className="mt-2 text-3xl font-bold text-emerald-900">
+      {turnoverData.filter(
+        (item) => item.movement_status === "Fast Moving"
+      ).length}
+    </h3>
+  </div>
+
+  <div className="rounded-xl bg-amber-50 p-5">
+    <p className="text-sm font-medium text-amber-600">
+      Moderate Moving
+    </p>
+    <h3 className="mt-2 text-3xl font-bold text-amber-900">
+      {turnoverData.filter(
+        (item) => item.movement_status === "Moderate Moving"
+      ).length}
+    </h3>
+  </div>
+
+  <div className="rounded-xl bg-red-50 p-5">
+    <p className="text-sm font-medium text-red-600">
+      Slow Moving
+    </p>
+    <h3 className="mt-2 text-3xl font-bold text-red-900">
+      {turnoverData.filter(
+        (item) => item.movement_status === "Slow Moving"
+      ).length}
+    </h3>
+  </div>
+</div>
+<div className="mb-6 rounded-xl border border-slate-100 bg-white p-5">
+  <h3 className="mb-1 text-lg font-bold text-slate-900">
+    Product Turnover Ratio Chart
+  </h3>
+
+  <p className="mb-5 text-sm text-slate-500">
+    Compare inventory turnover ratios across products.
+  </p>
+
+  {turnoverData.length === 0 ? (
+    <p className="py-4 text-center text-sm text-slate-500">
+      No chart data available.
+    </p>
+  ) : (
+    <div className="space-y-5">
+      {turnoverData.map((item, index) => {
+        const maxRatio = Math.max(
+          ...turnoverData.map(
+            (product) =>
+              Number(product.inventory_turnover_ratio) || 0
+          ),
+          1
+        );
+
+        const barWidth =
+          (Number(item.inventory_turnover_ratio || 0) /
+            maxRatio) *
+          100;
+
+        return (
+          <div key={item.product_id}>
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <span className="truncate text-sm font-medium text-slate-700">
+                {item.product_name}
+              </span>
+
+              <span className="text-sm font-bold text-slate-900">
+                {item.inventory_turnover_ratio}
+              </span>
+            </div>
+
+            <div className="h-3 overflow-hidden rounded-full bg-slate-100">
+              <div
+                className="h-full rounded-full transition-all duration-500"
+                style={{
+                  width: `${barWidth}%`,
+                  backgroundColor:
+                    chartColors[index % chartColors.length],
+                }}
+              />
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  )}
+</div>
+<div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-5">
+  <h3 className="text-lg font-bold text-amber-900">
+    Low Turnover Alerts
+  </h3>
+
+  <p className="mb-4 mt-1 text-sm text-amber-700">
+    Products that need attention due to low or zero sales.
+  </p>
+
+  {turnoverData.filter(
+    (item) =>
+      Number(item.inventory_turnover_ratio) < 1
+  ).length === 0 ? (
+    <p className="text-sm text-emerald-700">
+      No low turnover alerts. All products are performing well!
+    </p>
+  ) : (
+    <div className="space-y-3">
+      {turnoverData
+        .filter(
+          (item) =>
+            Number(item.inventory_turnover_ratio) < 1
+        )
+        .map((item) => (
+          <div
+            key={item.product_id}
+            className="flex flex-col justify-between gap-2 rounded-lg border border-amber-100 bg-white p-3 sm:flex-row sm:items-center"
+          >
+            <div>
+              <p className="font-semibold text-slate-800">
+                {item.product_name}
+              </p>
+              <p className="text-sm text-slate-500">
+                Units Sold: {item.units_sold} | Current Stock:{" "}
+                {item.current_stock}
+              </p>
+            </div>
+
+            <div className="text-left sm:text-right">
+              <p className="text-sm font-bold text-red-600">
+                {Number(item.units_sold) === 0
+                  ? "Zero Sales"
+                  : "Low Turnover"}
+              </p>
+              <p className="text-xs text-slate-500">
+                Turnover Ratio: {item.inventory_turnover_ratio}
+              </p>
+            </div>
+          </div>
+        ))}
+    </div>
+  )}
+</div>
+    {turnoverError && (
+      <p className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+        {turnoverError}
+      </p>
+    )}
+
+    {turnoverLoading ? (
+      <p className="py-8 text-center text-slate-500">
+        Loading inventory turnover...
+      </p>
+    ) : (
+      <div className="overflow-x-auto rounded-xl border border-slate-100">
+        <table className="w-full min-w-[750px] text-left text-sm">
+          <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+            <tr>
+              <th className="px-4 py-3">Product</th>
+              <th className="px-4 py-3">Units Sold</th>
+              <th className="px-4 py-3">Current Stock</th>
+              <th className="px-4 py-3">Average Inventory</th>
+              <th className="px-4 py-3">Turnover Ratio</th>
+              <th className="px-4 py-3">Movement Status</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            {turnoverData.map((item) => (
+              <tr
+                key={item.product_id}
+                className="border-t border-slate-100"
+              >
+                <td className="px-4 py-3 font-semibold text-slate-900">
+                  {item.product_name}
+                </td>
+                <td className="px-4 py-3">{item.units_sold}</td>
+                <td className="px-4 py-3">{item.current_stock}</td>
+                <td className="px-4 py-3">{item.average_inventory}</td>
+                <td className="px-4 py-3 font-bold">
+                  {item.inventory_turnover_ratio}
+                </td>
+                <td className="px-4 py-3">
+                  <span
+                    className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                      item.movement_status === "Fast Moving"
+                        ? "bg-emerald-50 text-emerald-700"
+                        : item.movement_status === "Moderate Moving"
+                        ? "bg-amber-50 text-amber-700"
+                        : "bg-red-50 text-red-700"
+                    }`}
+                  >
+                    {item.movement_status}
+                  </span>
+                </td>
+              </tr>
+            ))}
+
+            {turnoverData.length === 0 && (
+              <tr>
+                <td
+                  colSpan={6}
+                  className="px-4 py-6 text-center text-slate-500"
+                >
+                  No inventory turnover data available.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    )}
+  </section>
+)}
+
 {active === "Inventory" && (
   <section className="mb-6 rounded-2xl border border-slate-100 bg-white p-5 shadow-sm sm:p-6">
     <div className="mb-5">
@@ -1061,8 +1942,114 @@ const response = await fetch(`${API}/vendors/`, {
         </tbody>
       </table>
     </div>
+        {/* Low Stock Alerts */}
+    <div className="mt-6 rounded-xl border border-amber-200 bg-amber-50 p-5">
+      <h3 className="text-lg font-bold text-amber-900">
+        Low Stock Alerts
+      </h3>
+      <p className="mt-1 text-sm text-amber-700">
+        Products that need restocking.
+      </p>
+
+      <div className="mt-4 space-y-3">
+        {products
+          .filter((product) => Number(product.stock_quantity || 0) <= 10)
+          .map((product) => (
+            <div
+              key={product._id}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white p-3"
+            >
+              <span className="font-medium text-slate-800">
+                {product.name}
+              </span>
+              <span className="text-sm font-semibold text-amber-700">
+                {Number(product.stock_quantity || 0) === 0
+                  ? "Out of Stock"
+                  : `${product.stock_quantity} units left`}
+              </span>
+            </div>
+          ))}
+
+        {products.filter(
+          (product) => Number(product.stock_quantity || 0) <= 10
+        ).length === 0 && (
+          <p className="text-sm text-emerald-700">
+            All products have sufficient stock.
+          </p>
+        )}
+      </div>
+    </div>
+    {/* Stock Movements History */}
+<div className="mt-6 rounded-2xl border border-slate-100 bg-white p-5">
+  <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+    <div>
+      <h3 className="text-lg font-bold text-slate-900">
+        Stock Movements History
+      </h3>
+      <p className="text-sm text-slate-500">
+        Track all stock additions and deductions.
+      </p>
+    </div>
+    <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
+      {stockMovements.length} Movements
+    </span>
+  </div>
+
+  <div className="overflow-x-auto">
+    <table className="w-full min-w-[650px] text-left text-sm">
+      <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+        <tr>
+          <th className="px-4 py-3">Product</th>
+          <th className="px-4 py-3">Action</th>
+          <th className="px-4 py-3">Quantity</th>
+          <th className="px-4 py-3">Previous Stock</th>
+          <th className="px-4 py-3">New Stock</th>
+          <th className="px-4 py-3">Date</th>
+        </tr>
+      </thead>
+      <tbody>
+        {stockMovements.map((movement) => (
+          <tr key={movement._id} className="border-t border-slate-100">
+            <td className="px-4 py-3 font-semibold text-slate-800">
+              {movement.product_name}
+            </td>
+            <td className="px-4 py-3">
+              <span className={`rounded-full px-2 py-1 text-xs font-semibold ${
+                movement.action === "restock"
+                  ? "bg-emerald-50 text-emerald-700"
+                  : "bg-amber-50 text-amber-700"
+              }`}>
+                {movement.action}
+              </span>
+            </td>
+            <td className="px-4 py-3 font-semibold">
+              {movement.quantity}
+            </td>
+            <td className="px-4 py-3">{movement.previous_stock}</td>
+            <td className="px-4 py-3">{movement.new_stock}</td>
+            <td className="px-4 py-3 text-slate-500">
+              {movement.created_at
+                ? new Date(movement.created_at).toLocaleString("en-IN")
+                : "—"}
+            </td>
+          </tr>
+        ))}
+
+        {stockMovements.length === 0 && (
+          <tr>
+            <td colSpan={6} className="px-4 py-6 text-center text-slate-500">
+              No stock movements recorded yet.
+            </td>
+          </tr>
+        )}
+      </tbody>
+    </table>
+  </div>
+</div>
   </section>
 )}
+
+
 
 
         {active !== "Dashboard" && (

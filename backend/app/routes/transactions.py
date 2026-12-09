@@ -116,7 +116,22 @@ def create_transaction(transaction: TransactionCreate):
             status_code=500,
             detail="Could not save transaction; stock was restored."
         )
+    # Record sale in inventory movement history
+    movement = {
+        "product_id": ObjectId(transaction.product_id),
+        "product_name": product["name"],
+        "action": "sale",
+        "quantity": quantity,
+        "previous_stock": (
+            updated_product_stock := db.products.find_one(
+                {"_id": ObjectId(transaction.product_id)}
+            )["stock_quantity"] + quantity
+        ),
+        "new_stock": updated_product_stock - quantity,
+        "created_at": datetime.now(timezone.utc)
+    }
 
+    db.inventory_movements.insert_one(movement)
     # Fetch actual remaining stock
     updated_product = db.products.find_one({
         "_id": ObjectId(transaction.product_id)
