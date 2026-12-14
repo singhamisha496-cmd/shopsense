@@ -21,6 +21,22 @@ def get_product_recommendations(
     if not product:
         raise HTTPException(status_code=404, detail="Product not found")
 
+    if current_user["role"] == "vendor":
+        user_id = str(current_user["id"])
+        vendor = db.vendors.find_one({"user_id": user_id})
+        if not vendor and ObjectId.is_valid(user_id):
+            vendor = db.vendors.find_one({"user_id": ObjectId(user_id)})
+        if not vendor:
+            raise HTTPException(
+                status_code=404,
+                detail="No vendor profile is linked to this account."
+            )
+        if str(product.get("vendor_id")) != str(vendor["_id"]):
+            raise HTTPException(
+                status_code=403,
+                detail="You can only request recommendations for your own products."
+            )
+
     # Find orders containing the selected product
     orders = list(db.orders.find({
         "items.product_id": product_id,
