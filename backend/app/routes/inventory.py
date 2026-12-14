@@ -1,7 +1,7 @@
-
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
 from app.database.connection import db
 from app.schemas.inventory import StockAdjustment
+from app.dependencies.auth import require_roles
 from bson import ObjectId
 from pymongo import ReturnDocument
 from datetime import datetime, timezone, timedelta
@@ -18,9 +18,35 @@ def get_stock_status(stock):
     return "In Stock"
 
 
+def get_vendor_for_user(current_user):
+    user_id = str(current_user["id"])
+    vendor = db.vendors.find_one({"user_id": user_id})
+    if not vendor and ObjectId.is_valid(user_id):
+        vendor = db.vendors.find_one({"user_id": ObjectId(user_id)})
+    if not vendor:
+        raise HTTPException(
+            status_code=404,
+            detail="No vendor profile is linked to this account."
+        )
+    return vendor
+
+
+def get_vendor_product_filter(vendor):
+    return {
+        "vendor_id": {
+            "$in": [str(vendor["_id"]), vendor["_id"]]
+        }
+    }
 @router.get("/")
-def get_inventory():
-    products = list(db.products.find())
+def get_inventory(
+    current_user: dict = Depends(require_roles("admin", "vendor"))
+):
+    product_filter = {}
+    if current_user["role"] == "vendor":
+        vendor = get_vendor_for_user(current_user)
+        product_filter = get_vendor_product_filter(vendor)
+
+    products = list(db.products.find(product_filter))
     inventory = []
 
     for product in products:
@@ -38,7 +64,11 @@ def get_inventory():
 
 
 @router.patch("/{product_id}/adjust")
-def adjust_stock(product_id: str, adjustment: StockAdjustment):
+def adjust_stock(
+    product_id: str,
+    adjustment: StockAdjustment,
+    current_user: dict = Depends(require_roles("admin", "vendor"))
+):
 
     if not ObjectId.is_valid(product_id):
         raise HTTPException(
@@ -47,6 +77,18 @@ def adjust_stock(product_id: str, adjustment: StockAdjustment):
         )
 
     product_object_id = ObjectId(product_id)
+    existing_product = db.products.find_one({"_id": product_object_id})
+    if existing_product is None:
+        raise HTTPException(status_code=404, detail="Product not found.")
+
+    if current_user["role"] == "vendor":
+        vendor = get_vendor_for_user(current_user)
+        if str(existing_product.get("vendor_id")) != str(vendor["_id"]):
+            raise HTTPException(
+                status_code=403,
+                detail="You can only adjust stock for your own products."
+            )
+
     quantity = adjustment.quantity
 
     if adjustment.action == "restock":
@@ -111,9 +153,20 @@ def adjust_stock(product_id: str, adjustment: StockAdjustment):
 
 
 @router.get("/movements")
-def get_stock_movements():
+def get_stock_movements(
+    current_user: dict = Depends(require_roles("admin", "vendor"))
+):
+    movement_filter = {}
+    if current_user["role"] == "vendor":
+        vendor = get_vendor_for_user(current_user)
+        products = list(db.products.find(get_vendor_product_filter(vendor), {"_id": 1}))
+        product_ids = []
+        for product in products:
+            product_ids.extend([product["_id"], str(product["_id"])])
+        movement_filter = {"product_id": {"$in": product_ids}}
+
     movements = list(
-        db.inventory_movements.find().sort("created_at", -1).limit(100)
+        db.inventory_movements.find(movement_filter).sort("created_at", -1).limit(100)
     )
 
     for movement in movements:
@@ -129,7 +182,8 @@ def get_stock_movements():
 @router.get("/low-stock")
 def get_low_stock_alerts(
     threshold: int = 5,
-    reorder_level: int = 10
+    reorder_level: int = 10,
+    current_user: dict = Depends(require_roles("admin", "vendor"))
 ):
     if threshold < 0 or reorder_level <= threshold:
         raise HTTPException(
@@ -137,11 +191,12 @@ def get_low_stock_alerts(
             detail="Threshold must be non-negative and reorder level must be greater than threshold."
         )
 
-    products = list(
-        db.products.find({
-            "stock_quantity": {"$lte": threshold}
-        })
-    )
+    product_filter = {"stock_quantity": {"$lte": threshold}}
+    if current_user["role"] == "vendor":
+        vendor = get_vendor_for_user(current_user)
+        product_filter.update(get_vendor_product_filter(vendor))
+
+    products = list(db.products.find(product_filter))
 
     alerts = []
 
@@ -173,7 +228,8 @@ def get_low_stock_alerts(
 def get_reorder_recommendations(
     lookback_days: int = 30,
     lead_time_days: int = 7,
-    target_days: int = 30
+    target_days: int = 30,
+    current_user: dict = Depends(require_roles("admin", "vendor"))
 ):
     if lookback_days <= 0 or lead_time_days < 0 or target_days <= 0:
         raise HTTPException(
@@ -184,7 +240,12 @@ def get_reorder_recommendations(
     now = datetime.now(timezone.utc)
     start_date = now - timedelta(days=lookback_days)
 
-    products = list(db.products.find({"status": "active"}))
+    product_filter = {"status": "active"}
+    if current_user["role"] == "vendor":
+        vendor = get_vendor_for_user(current_user)
+        product_filter.update(get_vendor_product_filter(vendor))
+
+    products = list(db.products.find(product_filter))
     recommendations = []
 
     for product in products:
