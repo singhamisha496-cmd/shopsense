@@ -119,7 +119,7 @@ def main():
 
     print("\n--- Unauthenticated mutation rejection ---")
     expect_rejected("Unauthenticated product create is blocked", "POST", "/products/", None, {})
-    expect_rejected("Unauthenticated product update is blocked", "PATCH", "/products/invalid/adjust", None, {})
+    expect_rejected("Unauthenticated product update is blocked", "PATCH", "/products/000000000000000000000000", None, {})
     expect_rejected("Unauthenticated stock adjustment is blocked", "PATCH", "/inventory/invalid/adjust", None, {})
     expect_rejected("Unauthenticated transaction create is blocked", "POST", "/transactions/", None, {})
     expect_rejected("Unauthenticated warehouse create is blocked", "POST", "/warehouses/", None, {})
