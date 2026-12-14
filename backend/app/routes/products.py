@@ -91,7 +91,32 @@ def get_products(
         require_roles("admin", "vendor", "customer")
     )
 ):
-    products = list(db.products.find())
+    # Admins and customers can browse the full catalog. Vendors must
+    # only receive products linked to their own vendor profile.
+    if current_user["role"] == "vendor":
+        user_id = str(current_user["id"])
+        vendor = db.vendors.find_one({"user_id": user_id})
+
+        # Support older vendor profiles that stored user_id as ObjectId.
+        if not vendor and ObjectId.is_valid(user_id):
+            vendor = db.vendors.find_one({
+                "user_id": ObjectId(user_id)
+            })
+
+        if not vendor:
+            raise HTTPException(
+                status_code=404,
+                detail="No vendor profile is linked to this account."
+            )
+
+        vendor_object_id = vendor["_id"]
+        vendor_id_values = [str(vendor_object_id), vendor_object_id]
+
+        products = list(db.products.find({
+            "vendor_id": {"$in": vendor_id_values}
+        }))
+    else:
+        products = list(db.products.find())
 
     for product in products:
         product["_id"] = str(product["_id"])
