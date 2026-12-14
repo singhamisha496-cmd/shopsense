@@ -74,17 +74,17 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-gradient-to-br from-[#d9fbf5] via-[#eafcfb] to-[#d8f3f5] px-4 py-10 text-slate-800">
+    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#f6f7fb] px-4 py-10 text-slate-800">
       <div className="pointer-events-none absolute -left-24 -top-24 h-72 w-72 rounded-full bg-white/50 blur-3xl" />
-      <div className="pointer-events-none absolute -bottom-28 -right-20 h-80 w-80 rounded-full bg-teal-200/40 blur-3xl" />
+      <div className="pointer-events-none absolute -bottom-28 -right-20 h-80 w-80 rounded-full bg-[#7664e8]/10 blur-3xl" />
 
-      <section className="relative w-full max-w-[460px] rounded-[28px] border border-white/80 bg-white/95 p-7 shadow-[0_24px_80px_rgba(15,118,110,0.14)] sm:p-10">
+      <section className="relative w-full max-w-[460px] rounded-[28px] border border-white/80 bg-white/95 p-7 shadow-[0_24px_80px_rgba(36,40,67,0.10)] sm:p-10">
         <div className="mb-7 text-center">
-          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-teal-400 to-cyan-500 text-3xl font-black text-white shadow-lg shadow-teal-200">
+          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-[#7664e8] to-[#5b4bc4] text-3xl font-black text-white shadow-lg shadow-[#7664e8]/20">
             S
           </div>
           <h1 className="text-3xl font-extrabold tracking-tight text-slate-900">
-            Shop<span className="text-teal-500">Sense</span>
+            Shop<span className="text-[#7664e8]">Sense</span>
           </h1>
           <p className="mt-1 text-xs font-semibold tracking-[0.18em] text-slate-400">
             MULTI-VENDOR E-COMMERCE PLATFORM
@@ -106,7 +106,7 @@ export default function LoginPage() {
               aria-pressed={role === item.id}
               className={`flex items-center justify-center gap-2 rounded-xl px-2 py-3 text-sm font-semibold transition-all ${
                 role === item.id
-                  ? "bg-gradient-to-r from-teal-500 to-cyan-500 text-white shadow-md shadow-teal-100"
+                  ? "bg-gradient-to-r from-[#7664e8] to-[#5b4bc4] text-white shadow-md shadow-[#7664e8]/15"
                   : "text-slate-500 hover:text-slate-800"
               }`}
             >
@@ -133,8 +133,8 @@ export default function LoginPage() {
             <label htmlFor="email" className="mb-2 block text-xs font-bold uppercase tracking-wider text-slate-500">
               {role} email address
             </label>
-            <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 transition focus-within:border-teal-400 focus-within:bg-white focus-within:ring-4 focus-within:ring-teal-50">
-              <span className="text-teal-500" aria-hidden="true">✉</span>
+            <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 transition focus-within:border-[#7664e8] focus-within:bg-white focus-within:ring-4 focus-within:ring-[#f0edff]">
+              <span className="text-[#7664e8]" aria-hidden="true">✉</span>
               <input
                 id="email"
                 type="email"
@@ -152,8 +152,8 @@ export default function LoginPage() {
             <label htmlFor="password" className="mb-2 block text-xs font-bold uppercase tracking-wider text-slate-500">
               Password
             </label>
-            <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 transition focus-within:border-teal-400 focus-within:bg-white focus-within:ring-4 focus-within:ring-teal-50">
-              <span className="text-teal-500" aria-hidden="true">▣</span>
+            <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 transition focus-within:border-[#7664e8] focus-within:bg-white focus-within:ring-4 focus-within:ring-[#f0edff]">
+              <span className="text-[#7664e8]" aria-hidden="true">▣</span>
               <input
                 id="password"
                 type={showPassword ? "text" : "password"}
@@ -167,7 +167,7 @@ export default function LoginPage() {
               <button
                 type="button"
                 onClick={() => setShowPassword((value) => !value)}
-                className="shrink-0 text-xs font-semibold text-teal-600 hover:text-teal-800"
+                className="shrink-0 text-xs font-semibold text-[#5b4bc4] hover:text-[#7664e8]"
                 aria-label={showPassword ? "Hide password" : "Show password"}
               >
                 {showPassword ? "Hide" : "Show"}
@@ -178,7 +178,7 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={loading}
-            className="mt-3 w-full rounded-xl bg-gradient-to-r from-teal-400 to-cyan-500 px-5 py-3.5 text-sm font-bold text-white shadow-lg shadow-teal-100 transition hover:-translate-y-0.5 hover:shadow-xl hover:shadow-teal-200 disabled:cursor-wait disabled:opacity-60"
+            className="mt-3 w-full rounded-xl bg-gradient-to-r from-[#7664e8] to-[#5b4bc4] px-5 py-3.5 text-sm font-bold text-white shadow-lg shadow-[#7664e8]/15 transition hover:-translate-y-0.5 hover:shadow-xl hover:shadow-[#7664e8]/20 disabled:cursor-wait disabled:opacity-60"
           >
             {loading ? "Signing in..." : `Sign In as ${role[0].toUpperCase() + role.slice(1)} →`}
           </button>
@@ -187,7 +187,7 @@ export default function LoginPage() {
         <div className="mt-6 border-t border-slate-100 pt-5 text-center">
           <p className="text-sm text-slate-500">
             New to ShopSense?{" "}
-            <a href="/signup" className="font-bold text-teal-600 hover:text-teal-800">
+            <a href="/signup" className="font-bold text-[#5b4bc4] hover:text-[#7664e8]">
               Create an account
             </a>
           </p>
