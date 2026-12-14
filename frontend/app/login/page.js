@@ -5,11 +5,18 @@ import { useRouter } from "next/navigation";
 
 const API = "http://127.0.0.1:8000";
 
+const roles = [
+  { id: "admin", label: "Admin", icon: "▦" },
+  { id: "vendor", label: "Vendor", icon: "▣" },
+  { id: "customer", label: "Customer", icon: "♙" },
+];
+
 export default function LoginPage() {
   const router = useRouter();
-
+  const [role, setRole] = useState("admin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -21,9 +28,7 @@ export default function LoginPage() {
     try {
       const response = await fetch(`${API}/auth/login`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           email: email.trim().toLowerCase(),
           password,
@@ -42,18 +47,19 @@ export default function LoginPage() {
         throw new Error("Invalid response received from the server.");
       }
 
-      // Save login information
+      if (data.user.role !== role) {
+        throw new Error(
+          `This account is registered as a ${data.user.role}. Please select the correct account type.`
+        );
+      }
+
       localStorage.setItem("shopsense_token", data.access_token);
       localStorage.setItem("shopsense_user", JSON.stringify(data.user));
 
-      // Redirect according to the user's role
-      if (data.user.role === "admin") {
-        router.push("/admin");
-      } else if (data.user.role === "vendor") {
-        router.push("/vendor");
-      } else if (data.user.role === "customer") {
-        router.push("/customer");
-      } else {
+      if (data.user.role === "admin") router.push("/admin");
+      else if (data.user.role === "vendor") router.push("/vendor");
+      else if (data.user.role === "customer") router.push("/customer");
+      else {
         localStorage.removeItem("shopsense_token");
         localStorage.removeItem("shopsense_user");
         throw new Error("Unknown account role. Please contact support.");
@@ -68,180 +74,128 @@ export default function LoginPage() {
   }
 
   return (
-    <main
-      style={{
-        minHeight: "100vh",
-        display: "grid",
-        placeItems: "center",
-        padding: "24px",
-        background: "#f3f4f6",
-        fontFamily: "Arial, sans-serif",
-      }}
-    >
-      <form
-        onSubmit={handleLogin}
-        style={{
-          width: "100%",
-          maxWidth: "440px",
-          padding: "36px",
-          background: "#ffffff",
-          borderRadius: "18px",
-          boxShadow: "0 10px 35px rgba(0, 0, 0, 0.08)",
-          boxSizing: "border-box",
-        }}
-      >
-        <h1
-          style={{
-            fontSize: "32px",
-            fontWeight: "700",
-            color: "#111827",
-            margin: "0 0 10px",
-          }}
-        >
-          ShopSense
-        </h1>
+    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-gradient-to-br from-[#d9fbf5] via-[#eafcfb] to-[#d8f3f5] px-4 py-10 text-slate-800">
+      <div className="pointer-events-none absolute -left-24 -top-24 h-72 w-72 rounded-full bg-white/50 blur-3xl" />
+      <div className="pointer-events-none absolute -bottom-28 -right-20 h-80 w-80 rounded-full bg-teal-200/40 blur-3xl" />
 
-        <p
-          style={{
-            color: "#4b5563",
-            fontSize: "17px",
-            marginBottom: "30px",
-          }}
-        >
-          Sign in to your account
-        </p>
+      <section className="relative w-full max-w-[460px] rounded-[28px] border border-white/80 bg-white/95 p-7 shadow-[0_24px_80px_rgba(15,118,110,0.14)] sm:p-10">
+        <div className="mb-7 text-center">
+          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-teal-400 to-cyan-500 text-3xl font-black text-white shadow-lg shadow-teal-200">
+            S
+          </div>
+          <h1 className="text-3xl font-extrabold tracking-tight text-slate-900">
+            Shop<span className="text-teal-500">Sense</span>
+          </h1>
+          <p className="mt-1 text-xs font-semibold tracking-[0.18em] text-slate-400">
+            MULTI-VENDOR E-COMMERCE PLATFORM
+          </p>
+          <p className="mt-4 text-sm text-slate-500">
+            Sign in to continue to your workspace
+          </p>
+        </div>
 
-        <label
-          htmlFor="email"
-          style={{
-            display: "block",
-            color: "#374151",
-            fontWeight: "600",
-            fontSize: "15px",
-          }}
-        >
-          Email address
-        </label>
+        <div className="mb-6 grid grid-cols-3 rounded-2xl bg-slate-100 p-1.5">
+          {roles.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => {
+                setRole(item.id);
+                setError("");
+              }}
+              aria-pressed={role === item.id}
+              className={`flex items-center justify-center gap-2 rounded-xl px-2 py-3 text-sm font-semibold transition-all ${
+                role === item.id
+                  ? "bg-gradient-to-r from-teal-500 to-cyan-500 text-white shadow-md shadow-teal-100"
+                  : "text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              <span aria-hidden="true">{item.icon}</span>
+              {item.label}
+            </button>
+          ))}
+        </div>
 
-        <input
-          id="email"
-          type="email"
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
-          required
-          autoComplete="email"
-          placeholder="Enter your email"
-          style={inputStyle}
-        />
-
-        <label
-          htmlFor="password"
-          style={{
-            display: "block",
-            color: "#374151",
-            fontWeight: "600",
-            fontSize: "15px",
-          }}
-        >
-          Password
-        </label>
-
-        <input
-          id="password"
-          type="password"
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-          required
-          autoComplete="current-password"
-          placeholder="Enter your password"
-          style={inputStyle}
-        />
+        <div className="mb-5 rounded-xl border border-teal-100 bg-teal-50/70 px-4 py-3 text-center text-xs text-teal-700">
+          {role === "admin" && "Administrator access for platform management and analytics."}
+          {role === "vendor" && "Vendor access to products, inventory and store performance."}
+          {role === "customer" && "Customer access to shopping and personalized recommendations."}
+        </div>
 
         {error && (
-          <p
-            role="alert"
-            style={{
-              color: "#b91c1c",
-              background: "#fef2f2",
-              border: "1px solid #fecaca",
-              padding: "10px",
-              borderRadius: "8px",
-              fontSize: "14px",
-              overflowWrap: "anywhere",
-            }}
-          >
+          <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
             {error}
-          </p>
+          </div>
         )}
 
-        <button
-          type="submit"
-          disabled={loading}
-          style={{
-            width: "100%",
-            marginTop: "24px",
-            padding: "14px",
-            border: "none",
-            borderRadius: "9px",
-            background: loading ? "#9ca3af" : "#4f46e5",
-            color: "#ffffff",
-            fontSize: "17px",
-            fontWeight: "600",
-            cursor: loading ? "wait" : "pointer",
-          }}
-        >
-          {loading ? "Signing in..." : "Login"}
-        </button>
+        <form onSubmit={handleLogin} className="space-y-4">
+          <div>
+            <label htmlFor="email" className="mb-2 block text-xs font-bold uppercase tracking-wider text-slate-500">
+              {role} email address
+            </label>
+            <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 transition focus-within:border-teal-400 focus-within:bg-white focus-within:ring-4 focus-within:ring-teal-50">
+              <span className="text-teal-500" aria-hidden="true">✉</span>
+              <input
+                id="email"
+                type="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                required
+                autoComplete="email"
+                placeholder="Enter your email address"
+                className="w-full bg-transparent py-3.5 text-sm text-slate-800 outline-none placeholder:text-slate-400"
+              />
+            </div>
+          </div>
 
-        <p
-          style={{
-            textAlign: "center",
-            fontSize: "13px",
-            color: "#6b7280",
-            marginTop: "24px",
-            marginBottom: "0",
-          }}
-        >
-          Secure login powered by ShopSense
-        </p>
+          <div>
+            <label htmlFor="password" className="mb-2 block text-xs font-bold uppercase tracking-wider text-slate-500">
+              Password
+            </label>
+            <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 transition focus-within:border-teal-400 focus-within:bg-white focus-within:ring-4 focus-within:ring-teal-50">
+              <span className="text-teal-500" aria-hidden="true">▣</span>
+              <input
+                id="password"
+                type={showPassword ? "text" : "password"}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                required
+                autoComplete="current-password"
+                placeholder="Enter your password"
+                className="w-full bg-transparent py-3.5 text-sm text-slate-800 outline-none placeholder:text-slate-400"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((value) => !value)}
+                className="shrink-0 text-xs font-semibold text-teal-600 hover:text-teal-800"
+                aria-label={showPassword ? "Hide password" : "Show password"}
+              >
+                {showPassword ? "Hide" : "Show"}
+              </button>
+            </div>
+          </div>
 
-        <p
-          style={{
-            textAlign: "center",
-            fontSize: "14px",
-            color: "#4b5563",
-            marginTop: "16px",
-            marginBottom: "0",
-          }}
-        >
-          Don&apos;t have an account?{" "}
-          <a
-            href="/signup"
-            style={{
-              color: "#4f46e5",
-              fontWeight: "600",
-              textDecoration: "none",
-            }}
+          <button
+            type="submit"
+            disabled={loading}
+            className="mt-3 w-full rounded-xl bg-gradient-to-r from-teal-400 to-cyan-500 px-5 py-3.5 text-sm font-bold text-white shadow-lg shadow-teal-100 transition hover:-translate-y-0.5 hover:shadow-xl hover:shadow-teal-200 disabled:cursor-wait disabled:opacity-60"
           >
-            Sign up
-          </a>
-        </p>
-      </form>
+            {loading ? "Signing in..." : `Sign In as ${role[0].toUpperCase() + role.slice(1)} →`}
+          </button>
+        </form>
+
+        <div className="mt-6 border-t border-slate-100 pt-5 text-center">
+          <p className="text-sm text-slate-500">
+            New to ShopSense?{" "}
+            <a href="/signup" className="font-bold text-teal-600 hover:text-teal-800">
+              Create an account
+            </a>
+          </p>
+          <p className="mt-4 text-[11px] font-medium tracking-wide text-slate-400">
+            🔒 SECURE ACCESS · SHOPSENSE
+          </p>
+        </div>
+      </section>
     </main>
   );
 }
-
-const inputStyle = {
-  display: "block",
-  width: "100%",
-  boxSizing: "border-box",
-  padding: "13px",
-  marginTop: "9px",
-  marginBottom: "22px",
-  border: "1px solid #d1d5db",
-  borderRadius: "8px",
-  fontSize: "15px",
-  color: "#111827",
-  backgroundColor: "#ffffff",
-  outlineColor: "#4f46e5",
-};
