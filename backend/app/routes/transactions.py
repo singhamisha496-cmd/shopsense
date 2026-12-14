@@ -4,6 +4,7 @@ from app.schemas.transaction import TransactionCreate
 from app.dependencies.auth import require_roles
 from bson import ObjectId
 from datetime import datetime, timezone
+from pymongo import ReturnDocument
 
 router = APIRouter(
     prefix="/transactions",
@@ -105,18 +106,18 @@ def create_transaction(
     quantity = transaction.quantity
 
     # Deduct stock only when sufficient stock is available
-    result = db.products.update_one(
+    # Atomically deduct stock and retrieve the exact resulting quantity.
+    updated_product = db.products.find_one_and_update(
         {
             "_id": ObjectId(transaction.product_id),
             "status": "active",
             "stock_quantity": {"$gte": quantity}
         },
-        {
-            "$inc": {"stock_quantity": -quantity}
-        }
+        {"$inc": {"stock_quantity": -quantity}},
+        return_document=ReturnDocument.AFTER
     )
 
-    if result.modified_count == 0:
+    if updated_product is None:
         raise HTTPException(
             status_code=400,
             detail="Product is inactive or insufficient stock is available."
@@ -130,38 +131,40 @@ def create_transaction(
     transaction_data["total_amount"] = total_amount
     transaction_data["created_at"] = datetime.now(timezone.utc)
 
+    saved = None
     try:
         saved = db.transactions.insert_one(transaction_data)
+
+        # Use the stock values returned by the atomic update. A second
+        # read could include another request's stock change.
+        movement = {
+            "product_id": ObjectId(transaction.product_id),
+            "product_name": product.get("name", "Unknown Product"),
+            "action": "sale",
+            "quantity": quantity,
+            "previous_stock": updated_product["stock_quantity"] + quantity,
+            "new_stock": updated_product["stock_quantity"],
+            "created_at": datetime.now(timezone.utc)
+        }
+        db.inventory_movements.insert_one(movement)
+
     except Exception:
-        # Restore stock if transaction storage fails
+        # Compensate if either transaction or movement history cannot be
+        # saved, so a failed request does not leave a sale without its log.
+        if saved is not None:
+            db.transactions.delete_one({"_id": saved.inserted_id})
+
         db.products.update_one(
-            {"_id": ObjectId(transaction.product_id)},
+            {
+                "_id": ObjectId(transaction.product_id),
+                "stock_quantity": updated_product["stock_quantity"]
+            },
             {"$inc": {"stock_quantity": quantity}}
         )
         raise HTTPException(
             status_code=500,
-            detail="Could not save transaction; stock was restored."
+            detail="Could not complete transaction and inventory history; stock restoration was attempted."
         )
-    # Record sale in inventory movement history
-    movement = {
-        "product_id": ObjectId(transaction.product_id),
-        "product_name": product["name"],
-        "action": "sale",
-        "quantity": quantity,
-        "previous_stock": (
-            updated_product_stock := db.products.find_one(
-                {"_id": ObjectId(transaction.product_id)}
-            )["stock_quantity"] + quantity
-        ),
-        "new_stock": updated_product_stock - quantity,
-        "created_at": datetime.now(timezone.utc)
-    }
-
-    db.inventory_movements.insert_one(movement)
-    # Fetch actual remaining stock
-    updated_product = db.products.find_one({
-        "_id": ObjectId(transaction.product_id)
-    })
 
     return {
         "message": "Transaction recorded successfully",
