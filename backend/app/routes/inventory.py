@@ -97,7 +97,6 @@ def adjust_stock(
             {"$inc": {"stock_quantity": quantity}},
             return_document=ReturnDocument.AFTER
         )
-
     else:
         updated_product = db.products.find_one_and_update(
             {
@@ -139,7 +138,25 @@ def adjust_stock(
         "created_at": datetime.now(timezone.utc)
     }
 
-    db.inventory_movements.insert_one(movement)
+    try:
+        db.inventory_movements.insert_one(movement)
+    except Exception:
+        # Reverse only this request's stock delta. Using $inc preserves any
+        # concurrent stock changes made after this adjustment.
+        rollback_delta = -quantity if adjustment.action == "restock" else quantity
+        rollback = db.products.update_one(
+            {"_id": product_object_id},
+            {"$inc": {"stock_quantity": rollback_delta}}
+        )
+        if rollback.modified_count != 1:
+            raise HTTPException(
+                status_code=500,
+                detail="Movement history could not be saved and stock rollback needs manual reconciliation."
+            )
+        raise HTTPException(
+            status_code=500,
+            detail="Movement history could not be saved. The stock adjustment was rolled back."
+        )
 
     return {
         "message": "Inventory updated successfully",
