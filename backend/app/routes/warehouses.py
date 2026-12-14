@@ -1,8 +1,9 @@
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
 from app.database.connection import db
 from app.schemas.warehouse import WarehouseCreate
 from bson import ObjectId
+from app.dependencies.auth import require_roles
 from app.schemas.warehouse_inventory import (
     WarehouseStockAllocation,
     WarehouseStockTransfer
@@ -15,7 +16,7 @@ router = APIRouter(
 
 
 @router.post("/")
-def create_warehouse(warehouse: WarehouseCreate):
+def create_warehouse(warehouse: WarehouseCreate, current_user: dict = Depends(require_roles("admin"))):
     warehouse_data = warehouse.model_dump()
 
     if not ObjectId.is_valid(warehouse_data["vendor_id"]):
@@ -47,7 +48,7 @@ def create_warehouse(warehouse: WarehouseCreate):
 
 
 @router.get("/")
-def get_warehouses():
+def get_warehouses(current_user: dict = Depends(require_roles("admin"))):
     warehouses = list(db.warehouses.find())
 
     for warehouse in warehouses:
@@ -60,7 +61,7 @@ def get_warehouses():
     }
 
 @router.post("/allocate-stock")
-def allocate_stock(allocation: WarehouseStockAllocation):
+def allocate_stock(allocation: WarehouseStockAllocation, current_user: dict = Depends(require_roles("admin"))):
 
     if not ObjectId.is_valid(allocation.product_id):
         raise HTTPException(
@@ -88,6 +89,12 @@ def allocate_stock(allocation: WarehouseStockAllocation):
 
     if warehouse.get("status") != "active":
         raise HTTPException(status_code=400, detail="Warehouse is inactive.")
+
+    if str(product.get("vendor_id")) != str(warehouse.get("vendor_id")):
+        raise HTTPException(
+            status_code=400,
+            detail="The product and warehouse must belong to the same vendor."
+        )
 
     if allocation.quantity > product.get("stock_quantity", 0):
         raise HTTPException(
@@ -141,7 +148,7 @@ def allocate_stock(allocation: WarehouseStockAllocation):
     }
 
 @router.get("/{warehouse_id}/inventory")
-def get_warehouse_inventory(warehouse_id: str):
+def get_warehouse_inventory(warehouse_id: str, current_user: dict = Depends(require_roles("admin"))):
 
     if not ObjectId.is_valid(warehouse_id):
         raise HTTPException(
@@ -177,7 +184,7 @@ def get_warehouse_inventory(warehouse_id: str):
         "inventory": inventory
     }
 @router.post("/transfer-stock")
-def transfer_stock(transfer: WarehouseStockTransfer):
+def transfer_stock(transfer: WarehouseStockTransfer, current_user: dict = Depends(require_roles("admin"))):
 
     # Validate IDs
     if not ObjectId.is_valid(transfer.product_id):
@@ -216,6 +223,16 @@ def transfer_stock(transfer: WarehouseStockTransfer):
 
     if source.get("status") != "active" or destination.get("status") != "active":
         raise HTTPException(status_code=400, detail="Both warehouses must be active.")
+
+    product_vendor_id = str(product.get("vendor_id"))
+    if (
+        product_vendor_id != str(source.get("vendor_id"))
+        or product_vendor_id != str(destination.get("vendor_id"))
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="The product, source warehouse, and destination warehouse must belong to the same vendor."
+        )
 
     # Check source warehouse stock
     source_stock = db.warehouse_inventory.find_one({
@@ -305,7 +322,7 @@ def transfer_stock(transfer: WarehouseStockTransfer):
 
 
 @router.get("/transfers")
-def get_transfer_history():
+def get_transfer_history(current_user: dict = Depends(require_roles("admin"))):
 
     transfers = list(
         db.warehouse_transfers.find()
