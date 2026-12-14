@@ -1,7 +1,7 @@
-
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
 from app.database.connection import db
 from app.schemas.transaction import TransactionCreate
+from app.dependencies.auth import require_roles
 from bson import ObjectId
 from datetime import datetime, timezone
 
@@ -11,8 +11,22 @@ router = APIRouter(
 )
 
 
+def get_vendor_for_user(current_user):
+    user_id = str(current_user["id"])
+    vendor = db.vendors.find_one({"user_id": user_id})
+    if not vendor and ObjectId.is_valid(user_id):
+        vendor = db.vendors.find_one({"user_id": ObjectId(user_id)})
+    if not vendor:
+        raise HTTPException(
+            status_code=404,
+            detail="No vendor profile is linked to this account."
+        )
+    return vendor
 @router.post("/")
-def create_transaction(transaction: TransactionCreate):
+def create_transaction(
+    transaction: TransactionCreate,
+    current_user: dict = Depends(require_roles("admin", "vendor"))
+):
 
     # Validate product ID
     if not ObjectId.is_valid(transaction.product_id):
@@ -48,12 +62,24 @@ def create_transaction(transaction: TransactionCreate):
             detail="Vendor not found."
         )
 
-    # Verify product belongs to vendor
-    if transaction.vendor_id != product["vendor_id"]:
+    # Verify the selected vendor owns this product. Normalize IDs because
+    # legacy products may store vendor_id as either a string or ObjectId.
+    if str(transaction.vendor_id) != str(product.get("vendor_id")):
         raise HTTPException(
             status_code=400,
             detail="This product does not belong to the specified vendor."
         )
+
+    if current_user["role"] == "vendor":
+        current_vendor = get_vendor_for_user(current_user)
+        if (
+            str(current_vendor["_id"]) != str(transaction.vendor_id)
+            or str(current_vendor["_id"]) != str(product.get("vendor_id"))
+        ):
+            raise HTTPException(
+                status_code=403,
+                detail="You can only record transactions for your own products."
+            )
 
     # Check whether product is active
     if product.get("status") != "active":
@@ -149,9 +175,32 @@ def create_transaction(transaction: TransactionCreate):
 
 
 @router.get("/")
-def get_transactions():
+def get_transactions(
+    current_user: dict = Depends(require_roles("admin", "vendor"))
+):
+    transaction_filter = {}
+    if current_user["role"] == "vendor":
+        vendor = get_vendor_for_user(current_user)
+        vendor_id_values = [str(vendor["_id"]), vendor["_id"]]
+        products = list(
+            db.products.find(
+                {"vendor_id": {"$in": vendor_id_values}},
+                {"_id": 1}
+            )
+        )
+        product_id_values = []
+        for product in products:
+            product_id_values.extend([str(product["_id"]), product["_id"]])
+
+        transaction_filter = {
+            "$or": [
+                {"vendor_id": {"$in": vendor_id_values}},
+                {"product_id": {"$in": product_id_values}}
+            ]
+        }
+
     transactions = list(
-        db.transactions.find().sort("created_at", -1)
+        db.transactions.find(transaction_filter).sort("created_at", -1)
     )
 
     for transaction in transactions:
