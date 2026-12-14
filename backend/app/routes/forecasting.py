@@ -35,8 +35,8 @@ def forecast_product_demand(product_id: str):
     # Fetch completed transactions
     transactions = list(
         db.transactions.find({
-            "product_id": product_id,
-            "payment_status": "completed"
+            "product_id": {"$in": [product_id, ObjectId(product_id)]},
+            "payment_status": {"$regex": "^completed$", "$options": "i"}
         }).sort("created_at", 1)
     )
 
@@ -64,8 +64,20 @@ def forecast_product_demand(product_id: str):
         if created_at is None:
             continue
 
+        # Support both native MongoDB datetimes and ISO date strings.
+        if isinstance(created_at, str):
+            try:
+                created_at = datetime.fromisoformat(
+                    created_at.replace("Z", "+00:00")
+                )
+            except ValueError:
+                continue
+
+        if not isinstance(created_at, datetime):
+            continue
+
         sale_date = created_at.date()
-        daily_sales[sale_date] += transaction.get("quantity", 0)
+        daily_sales[sale_date] += int(transaction.get("quantity", 0) or 0)
 
     if not daily_sales:
         return {
