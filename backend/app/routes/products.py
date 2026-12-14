@@ -3,6 +3,7 @@ from app.database.connection import db
 from app.schemas.product import ProductCreate
 from app.dependencies.auth import require_roles
 from bson import ObjectId
+from datetime import datetime, timezone
 
 router = APIRouter(prefix="/products", tags=["Products"])
 
@@ -218,16 +219,57 @@ def update_product(
     # Preserve existing product status.
     product_data["status"] = existing_product.get("status", "active")
 
-    db.products.update_one(
+    previous_stock = existing_product.get("stock_quantity", 0)
+    new_stock = product_data.get("stock_quantity", 0)
+
+    update_result = db.products.update_one(
         {"_id": product_object_id},
         {"$set": product_data}
     )
+
+    if update_result.matched_count == 0:
+        raise HTTPException(
+            status_code=404,
+            detail="Product not found."
+        )
+
+    # Record stock edits in the same movement history used by inventory
+    # adjustments and sales. Do not create noise for an unchanged quantity.
+    if new_stock != previous_stock:
+        movement = {
+            "product_id": product_object_id,
+            "product_name": product_data.get("name", existing_product.get("name", "Unknown Product")),
+            "action": "adjustment",
+            "quantity": abs(new_stock - previous_stock),
+            "previous_stock": previous_stock,
+            "new_stock": new_stock,
+            "created_at": datetime.now(timezone.utc)
+        }
+
+        try:
+            db.inventory_movements.insert_one(movement)
+        except Exception:
+            # Compensate only if the stock still has the value written by
+            # this request, avoiding overwriting a later concurrent change.
+            db.products.update_one(
+                {
+                    "_id": product_object_id,
+                    "stock_quantity": new_stock
+                },
+                {"$set": {"stock_quantity": previous_stock}}
+            )
+            raise HTTPException(
+                status_code=500,
+                detail="Product details were saved, but stock history could not be recorded. Stock restoration was attempted."
+            )
 
     return {
         "message": "Product updated successfully",
         "product_id": product_id,
         "category": category["name"],
-        "category_id": str(category["_id"])
+        "category_id": str(category["_id"]),
+        "stock_changed": new_stock != previous_stock,
+        "stock_quantity": new_stock
     }
 
 
