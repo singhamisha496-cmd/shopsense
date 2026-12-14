@@ -774,12 +774,20 @@ const lowStockProducts = products.filter((product) => {
           </thead>
 
           <tbody>
-            {forecastData.forecast.map((item) => (
-              <tr key={item.date}>
-                <td>{item.date}</td>
-                <td>{item.predicted_demand}</td>
+            {Array.isArray(forecastData.forecast) && forecastData.forecast.length > 0 ? (
+              forecastData.forecast.map((item) => (
+                <tr key={item.date}>
+                  <td>{item.date}</td>
+                  <td>{item.predicted_demand}</td>
+                </tr>
+              ))
+            ) : (
+              <tr>
+                <td colSpan={2} style={{ padding: "22px", textAlign: "center", color: "#777b8d" }}>
+                  {forecastData.message || "No completed sales history is available for this product yet. Record a completed sale to generate a demand forecast."}
+                </td>
               </tr>
-            ))}
+            )}
           </tbody>
         </table>
       </div>
