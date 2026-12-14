@@ -269,16 +269,35 @@ def get_reorder_recommendations(
         product_id = product["_id"]
         current_stock = product.get("stock_quantity", 0)
 
+        # Match both legacy string IDs and native MongoDB ObjectIds.
+        # Keep date parsing consistent with the forecasting endpoint, which
+        # also supports ISO date strings stored by older transaction records.
         sales = list(db.transactions.find({
-            "product_id": str(product_id),
-            "payment_status": "completed",
-            "created_at": {"$gte": start_date}
+            "product_id": {"$in": [str(product_id), product_id]},
+            "payment_status": {"$regex": "^completed$", "$options": "i"}
         }))
 
-        units_sold = sum(
-            transaction.get("quantity", 0)
-            for transaction in sales
-        )
+        units_sold = 0
+        for transaction in sales:
+            created_at = transaction.get("created_at")
+
+            if isinstance(created_at, str):
+                try:
+                    created_at = datetime.fromisoformat(
+                        created_at.replace("Z", "+00:00")
+                    )
+                except ValueError:
+                    continue
+
+            if not isinstance(created_at, datetime):
+                continue
+
+            # MongoDB may return naive UTC datetimes; normalize before compare.
+            if created_at.tzinfo is None:
+                created_at = created_at.replace(tzinfo=timezone.utc)
+
+            if created_at >= start_date:
+                units_sold += int(transaction.get("quantity", 0) or 0)
 
         average_daily_sales = round(
             units_sold / lookback_days, 2
