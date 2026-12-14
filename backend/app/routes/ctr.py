@@ -56,6 +56,7 @@ def track_click(
     product_id: str,
     current_user: dict = Depends(require_roles("admin", "vendor"))
 ):
+    get_owned_product(product_id, current_user)
     db.ctr_events.insert_one({
         "product_id": product_id,
         "user_id": current_user["id"],
