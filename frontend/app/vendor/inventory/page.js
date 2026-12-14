@@ -25,8 +25,14 @@ const [recommendationsError, setRecommendationsError] = useState("");
     setRecommendationsError("");
 
     try {
+      const token = localStorage.getItem("shopsense_token");
+      if (!token) {
+        throw new Error("Please log in again to view reorder recommendations.");
+      }
+
       const response = await fetch(
-        `${API}/inventory/reorder-recommendations`
+        `${API}/inventory/reorder-recommendations`,
+        { headers: { Authorization: `Bearer ${token}` } }
       );
 
       const result = await response.json();
@@ -98,7 +104,8 @@ const [recommendationsError, setRecommendationsError] = useState("");
 setMessage("Stock adjustment successful!");
 
 const recommendationResponse = await fetch(
-  `${API}/inventory/reorder-recommendations`
+  `${API}/inventory/reorder-recommendations`,
+  { headers: { Authorization: `Bearer ${token}` } }
 );
 
 const recommendationResult = await recommendationResponse.json();
@@ -118,8 +125,14 @@ async function refreshRecommendations() {
   setRecommendationsError("");
 
   try {
+    const token = localStorage.getItem("shopsense_token");
+    if (!token) {
+      throw new Error("Please log in again to view reorder recommendations.");
+    }
+
     const response = await fetch(
-      `${API}/inventory/reorder-recommendations`
+      `${API}/inventory/reorder-recommendations`,
+      { headers: { Authorization: `Bearer ${token}` } }
     );
 
     const result = await response.json();
