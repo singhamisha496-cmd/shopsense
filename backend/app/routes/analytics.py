@@ -151,76 +151,84 @@ def inventory_turnover():
 @router.get("/customer-analytics")
 def customer_analytics():
 
+    from bson import ObjectId
+
     transactions = list(db.transactions.find({
-        "payment_status": "completed"
+        "payment_status": {"$regex": "^completed$", "$options": "i"}
     }))
 
     customer_data = {}
 
     for transaction in transactions:
-        customer_id = transaction.get("customer_id")
+        raw_customer_id = transaction.get("customer_id")
 
-        if not customer_id:
+        if not raw_customer_id:
             continue
+
+        customer_id = str(raw_customer_id)
 
         if customer_id not in customer_data:
             customer_data[customer_id] = {
                 "customer_id": customer_id,
                 "total_orders": 0,
                 "total_units_purchased": 0,
-                "total_spent": 0
+                "total_spent": 0.0
             }
 
+        quantity = int(transaction.get("quantity", 0) or 0)
+        unit_price = float(transaction.get("unit_price", 0) or 0)
+        transaction_total = transaction.get("total_amount")
+
+        # Older transaction records may not have total_amount saved.
+        if transaction_total is None or transaction_total == "":
+            transaction_total = quantity * unit_price
+
         customer_data[customer_id]["total_orders"] += 1
+        customer_data[customer_id]["total_units_purchased"] += quantity
+        customer_data[customer_id]["total_spent"] += float(transaction_total or 0)
 
-        customer_data[customer_id]["total_units_purchased"] += (
-            transaction.get("quantity", 0)
-        )
+    customers = []
 
-        customer_data[customer_id]["total_spent"] += (
-            transaction.get("total_amount", 0)
-        )
+    for customer_id, metrics in customer_data.items():
+        user = None
 
-    customers = list(customer_data.values())
+        # Support customer IDs stored as either strings or ObjectIds.
+        user_query = {"_id": ObjectId(customer_id)} if ObjectId.is_valid(customer_id) else {"_id": customer_id}
+        user = db.users.find_one(user_query)
 
+        total_orders = metrics["total_orders"]
+        total_spent = round(metrics["total_spent"], 2)
+
+        customers.append({
+            **metrics,
+            "customer_name": (
+                user.get("name") or user.get("full_name") or user.get("username")
+                if user else "Customer"
+            ),
+            "email": user.get("email") if user else None,
+            "total_order_value": total_spent,
+            "total_spent": total_spent,
+            "average_order_value": round(total_spent / total_orders, 2) if total_orders else 0
+        })
+
+    customers.sort(key=lambda customer: customer["total_order_value"], reverse=True)
+
+    total_revenue = round(sum(customer["total_order_value"] for customer in customers), 2)
     total_customers = len(customers)
-
-    repeat_customers = sum(
-        1 for customer in customers
-        if customer["total_orders"] > 1
-    )
-
-    total_revenue = sum(
-        customer["total_spent"]
-        for customer in customers
-    )
-
-    total_orders = sum(
-        customer["total_orders"]
-        for customer in customers
-    )
-
-    for customer in customers:
-        customer["total_spent"] = round(
-            customer["total_spent"], 2
-        )
-
-    customers.sort(
-        key=lambda customer: customer["total_spent"],
-        reverse=True
-    )
+    repeat_customers = sum(1 for customer in customers if customer["total_orders"] > 1)
 
     return {
         "total_customers": total_customers,
         "repeat_customers": repeat_customers,
-        "new_or_one_time_customers": (
-            total_customers - repeat_customers
-        ),
-        "total_orders": total_orders,
-        "total_revenue": round(total_revenue, 2),
+        "new_or_one_time_customers": total_customers - repeat_customers,
+        "total_orders": sum(customer["total_orders"] for customer in customers),
+        "total_revenue": total_revenue,
+        "total_order_value": total_revenue,
         "currency": "INR",
         "customers": customers
     }
+
+
 @router.get("/customer-segmentation")
 def customer_segmentation():
     from sklearn.cluster import KMeans
