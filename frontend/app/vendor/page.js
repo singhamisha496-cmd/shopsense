@@ -1221,6 +1221,55 @@ const lowStockProducts = products.filter((product) => {
 
         footer { padding: 22px 6%; color: #8a8ea0; text-align: center; font-size: 12px; }
 
+        /* Dashboard polish: clearer hierarchy, calmer surfaces and accessible focus states */
+        .stat-card {
+          position: relative;
+          overflow: hidden;
+          border-color: #e6e8f2;
+          box-shadow: 0 7px 22px rgba(34, 34, 68, .045);
+        }
+        .stat-card::before {
+          content: "";
+          position: absolute;
+          inset: 0 0 auto;
+          height: 3px;
+          background: linear-gradient(90deg, #7664e8, #b6aaff);
+        }
+        .stat-card strong { font-variant-numeric: tabular-nums; }
+        .products-panel {
+          box-shadow: 0 7px 24px rgba(34, 34, 68, .04);
+          transition: border-color .2s ease, box-shadow .2s ease;
+        }
+        .products-panel:hover {
+          border-color: #ded9ff;
+          box-shadow: 0 12px 30px rgba(48, 42, 100, .065);
+        }
+        .panel-heading {
+          padding-bottom: 15px;
+          border-bottom: 1px solid #f0eff7;
+        }
+        .table-wrap { box-shadow: 0 2px 8px rgba(34, 34, 68, .025); }
+        th { position: sticky; top: 0; z-index: 1; }
+        td { line-height: 1.5; }
+        .analytics-card, .metric-card {
+          background: linear-gradient(145deg, #fcfbff, #f7f5ff);
+          border-color: #e8e4ff;
+        }
+        .analytics-card h3, .metric-card h3 {
+          font-variant-numeric: tabular-nums;
+          overflow-wrap: anywhere;
+        }
+        .status { text-transform: capitalize; }
+        button:focus-visible, a:focus-visible, select:focus-visible {
+          outline: 3px solid rgba(118, 100, 232, .35);
+          outline-offset: 3px;
+        }
+        .empty {
+          border: 1px dashed #dedbf0;
+          border-radius: 12px;
+          background: #fcfbff;
+        }
+
         @media (max-width: 1100px) {
           .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
         }
