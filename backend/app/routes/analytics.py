@@ -1,4 +1,5 @@
 from datetime import datetime, timezone, timedelta
+import re
 from fastapi import APIRouter
 from app.database.connection import db
 
@@ -190,11 +191,30 @@ def customer_analytics():
     customers = []
 
     for customer_id, metrics in customer_data.items():
-        user = None
+        # Customer IDs may come from newer ObjectId-based accounts or
+        # older records that stored a string ID, user_id, or email.
+        user_queries = [
+            {"_id": customer_id},
+            {"id": customer_id},
+            {"user_id": customer_id},
+            {"customer_id": customer_id},
+        ]
 
-        # Support customer IDs stored as either strings or ObjectIds.
-        user_query = {"_id": ObjectId(customer_id)} if ObjectId.is_valid(customer_id) else {"_id": customer_id}
-        user = db.users.find_one(user_query)
+        if ObjectId.is_valid(customer_id):
+            object_id = ObjectId(customer_id)
+            user_queries.extend([
+                {"_id": object_id},
+                {"id": object_id},
+                {"user_id": object_id},
+                {"customer_id": object_id},
+            ])
+
+        if "@" in customer_id:
+            user_queries.append({
+                "email": {"$regex": f"^{re.escape(customer_id)}$", "$options": "i"}
+            })
+
+        user = db.users.find_one({"$or": user_queries})
 
         total_orders = metrics["total_orders"]
         total_spent = round(metrics["total_spent"], 2)
@@ -202,7 +222,7 @@ def customer_analytics():
         customers.append({
             **metrics,
             "customer_name": (
-                user.get("name") or user.get("full_name") or user.get("username")
+                (user.get("name") or user.get("full_name") or user.get("username"))
                 if user else "Customer"
             ),
             "email": user.get("email") if user else None,
