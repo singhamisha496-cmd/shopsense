@@ -844,8 +844,8 @@ const lowStockProducts = products.filter((product) => {
           <tbody>
             {customerAnalytics.customers.map((customer) => (
               <tr key={customer.customer_id}>
-                <td style={{ padding: "12px" }}>{customer.customer_name || "—"}</td>
-                <td style={{ padding: "12px" }}>{customer.email || "—"}</td>
+                <td style={{ padding: "12px" }}>{customer.customer_name || `Guest Customer (${customer.customer_id})`}</td>
+                <td style={{ padding: "12px" }}>{customer.email || "Not registered"}</td>
                 <td style={{ padding: "12px" }}>{customer.total_orders}</td>
                 <td style={{ padding: "12px" }}>{customer.total_units_purchased}</td>
                 <td style={{ padding: "12px" }}>
