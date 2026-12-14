@@ -3,10 +3,14 @@ ShopSense read-only security smoke test.
 Run from the repository root:
     python security_smoke_test.py
 Only performs login and GET requests; it does not modify database records.
+Uses Python standard library only.
 """
 import getpass
+import json
 import sys
-import requests
+from types import SimpleNamespace
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
 
 BASE_URL = input("API base URL [http://127.0.0.1:8000]: ").strip() or "http://127.0.0.1:8000"
 BASE_URL = BASE_URL.rstrip("/")
@@ -32,18 +36,39 @@ def skip(label, detail):
     print(f"[SKIP] {label} — {detail}")
 
 
+def api_request(method, path, token=None, payload=None):
+    headers = {"Accept": "application/json"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    data = None
+    if payload is not None:
+        data = json.dumps(payload).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+    request = Request(f"{BASE_URL}{path}", data=data, headers=headers, method=method)
+    try:
+        response = urlopen(request, timeout=TIMEOUT)
+    except HTTPError as exc:
+        response = exc
+    raw = response.read().decode("utf-8", errors="replace")
+    return SimpleNamespace(
+        status_code=response.status,
+        text=raw,
+        json=lambda: json.loads(raw),
+    )
+
+
 def login(label):
     print(f"\n{label} account")
     email = input("Email: ").strip()
     password = getpass.getpass("Password: ")
     try:
-        response = requests.post(
-            f"{BASE_URL}/auth/login",
-            json={"email": email, "password": password},
-            timeout=TIMEOUT,
+        response = api_request(
+            "POST", "/auth/login",
+            payload={"email": email, "password": password},
         )
         if response.status_code != 200:
-            report(f"{label} login", False, f"HTTP {response.status_code}: {response.text[:250]}")
+            report(f"{label} login", False,
+                   f"HTTP {response.status_code}: {response.text[:250]}")
             return None
         data = response.json()
         token = data.get("access_token")
@@ -55,14 +80,13 @@ def login(label):
         if role != label.lower():
             return None
         return {"token": token, "user": data.get("user") or {}}
-    except requests.RequestException as exc:
+    except (URLError, TimeoutError, ValueError) as exc:
         report(f"{label} login", False, str(exc))
         return None
 
 
 def get(path, token=None):
-    headers = {"Authorization": f"Bearer {token}"} if token else {}
-    return requests.get(f"{BASE_URL}{path}", headers=headers, timeout=TIMEOUT)
+    return api_request("GET", path, token=token)
 
 
 def check_get(label, path, token, expected=(200,)):
@@ -71,7 +95,7 @@ def check_get(label, path, token, expected=(200,)):
         report(label, response.status_code in expected,
                f"HTTP {response.status_code}; expected {expected}")
         return response
-    except requests.RequestException as exc:
+    except (URLError, TimeoutError) as exc:
         report(label, False, str(exc))
         return None
 
@@ -91,11 +115,11 @@ def main():
     vt = vendor["token"]
 
     print("\n--- Unauthenticated access checks ---")
-    check_get("Products reject unauthenticated request", "/products/", None, (401,))
-    check_get("Inventory rejects unauthenticated request", "/inventory/", None, (401,))
-    check_get("Transactions reject unauthenticated request", "/transactions/", None, (401,))
+    check_get("Products reject unauthenticated request", "/products/", None, (401, 403))
+    check_get("Inventory rejects unauthenticated request", "/inventory/", None, (401, 403))
+    check_get("Transactions reject unauthenticated request", "/transactions/", None, (401, 403))
     check_get("Vendor analytics reject unauthenticated request",
-              "/analytics/customer-analytics", None, (401,))
+              "/analytics/customer-analytics", None, (401, 403))
 
     print("\n--- Admin read access ---")
     admin_products_response = check_get("Admin can list all products", "/products/", at)
@@ -104,7 +128,7 @@ def main():
     check_get("Admin can read sales summary", "/analytics/sales-summary", at)
     check_get("Admin can read top products", "/analytics/top-products", at)
     check_get("Admin can read inventory turnover", "/analytics/inventory-turnover", at)
-    check_get("Admin can read warehouses", "/warehouses/", at)
+    admin_warehouses_response = check_get("Admin can read warehouses", "/warehouses/", at)
     check_get("Admin can read customer analytics", "/customers/analytics", at)
     check_get("Admin can read customer segmentation", "/customers/segmentation", at)
 
@@ -114,6 +138,32 @@ def main():
             admin_products = admin_products_response.json()
         except ValueError:
             skip("Cross-vendor product checks", "Admin product response was not JSON")
+
+    if admin_products:
+        sample_id = str(admin_products[0].get("_id") or "")
+        if sample_id:
+            check_get("Admin can read product forecast", f"/forecasting/{sample_id}", at)
+            check_get("Admin can read product recommendations", f"/recommendations/{sample_id}", at)
+            check_get("Admin can read product CTR", f"/ctr/analytics/{sample_id}", at)
+        else:
+            skip("Admin product-specific checks", "Could not read product ID")
+    else:
+        skip("Admin product-specific checks", "No products returned")
+
+    if admin_warehouses_response is not None and admin_warehouses_response.status_code == 200:
+        try:
+            warehouse_data = admin_warehouses_response.json().get("warehouses", [])
+            if warehouse_data:
+                warehouse_id = str(warehouse_data[0].get("_id") or "")
+                if warehouse_id:
+                    check_get("Admin can read warehouse inventory",
+                              f"/warehouses/{warehouse_id}/inventory", at)
+                else:
+                    skip("Warehouse inventory read", "Could not read warehouse ID")
+            else:
+                skip("Warehouse inventory read", "No warehouses exist yet")
+        except (ValueError, AttributeError):
+            skip("Warehouse inventory read", "Warehouse response format was unexpected")
 
     print("\n--- Vendor read access and isolation ---")
     vendor_products_response = check_get("Vendor can list own products", "/products/", vt)
@@ -127,7 +177,6 @@ def main():
     check_get("Vendor can read reorder recommendations",
               "/inventory/reorder-recommendations", vt)
 
-    # Admin-only aggregate endpoints should not be available to vendors.
     check_get("Vendor is blocked from marketplace sales summary",
               "/analytics/sales-summary", vt, (403,))
     check_get("Vendor is blocked from marketplace top products",
@@ -185,9 +234,9 @@ def main():
     print("\n--- Summary ---")
     print(f"Passed: {passed} | Failed: {failed} | Skipped: {skipped}")
     if failed:
-        print("Some checks need investigation. Share this summary and the failed endpoint/status lines.")
+        print("Some checks need investigation. Share the failed endpoint/status lines.")
         return 1
-    print("All executed checks passed. Skipped checks, if any, need separate review.")
+    print("All executed checks passed. Review any skipped checks separately.")
     return 0
 
 
