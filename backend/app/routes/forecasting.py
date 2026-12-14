@@ -1,6 +1,7 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
 from app.database.connection import db
 from bson import ObjectId
+from app.dependencies.auth import require_roles
 from datetime import datetime, timedelta, timezone
 from collections import defaultdict
 import math
@@ -12,7 +13,10 @@ router = APIRouter(
 
 
 @router.get("/{product_id}")
-def forecast_product_demand(product_id: str):
+def forecast_product_demand(
+    product_id: str,
+    current_user: dict = Depends(require_roles("admin", "vendor"))
+):
 
     # Validate product ID
     if not ObjectId.is_valid(product_id):
@@ -31,6 +35,22 @@ def forecast_product_demand(product_id: str):
             status_code=404,
             detail="Product not found."
         )
+
+    if current_user["role"] == "vendor":
+        user_id = str(current_user["id"])
+        vendor = db.vendors.find_one({"user_id": user_id})
+        if not vendor and ObjectId.is_valid(user_id):
+            vendor = db.vendors.find_one({"user_id": ObjectId(user_id)})
+        if not vendor:
+            raise HTTPException(
+                status_code=404,
+                detail="No vendor profile is linked to this account."
+            )
+        if str(product.get("vendor_id")) != str(vendor["_id"]):
+            raise HTTPException(
+                status_code=403,
+                detail="You can only forecast demand for your own products."
+            )
 
     # Fetch completed transactions
     transactions = list(
