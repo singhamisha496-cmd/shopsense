@@ -116,7 +116,7 @@ export default function LoginPage() {
           ))}
         </div>
 
-        <div className="mb-5 rounded-xl border border-teal-100 bg-teal-50/70 px-4 py-3 text-center text-xs text-teal-700">
+        <div className="mb-5 rounded-xl border border-[#e4e0ff] bg-[#f0edff] px-4 py-3 text-center text-xs text-[#5b4bc4]">
           {role === "admin" && "Administrator access for platform management and analytics."}
           {role === "vendor" && "Vendor access to products, inventory and store performance."}
           {role === "customer" && "Customer access to shopping and personalized recommendations."}
