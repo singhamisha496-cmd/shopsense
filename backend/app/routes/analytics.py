@@ -45,10 +45,9 @@ def get_completed_transactions(current_user):
     for product in products:
         product_ids.extend([product["_id"], str(product["_id"])])
 
-    transaction_filter["$or"] = [
-        {"vendor_id": {"$in": vendor_ids}},
-        {"product_id": {"$in": product_ids}}
-    ]
+    # Scope vendor analytics strictly through products owned by this vendor.
+    # Product IDs are matched in both legacy string and ObjectId formats.
+    transaction_filter["product_id"] = {"$in": product_ids}
 
     return list(db.transactions.find(transaction_filter))
 
