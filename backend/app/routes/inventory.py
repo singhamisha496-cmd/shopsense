@@ -304,6 +304,27 @@ def get_reorder_recommendations(
         )
 
         if average_daily_sales <= 0:
+            # Keep low-stock products actionable even when they have no
+            # completed sales in the lookback window. Use the same fallback
+            # reorder level as the /low-stock endpoint (10 units).
+            if current_stock <= 5:
+                fallback_target_stock = 10
+                recommendations.append({
+                    "product_id": str(product_id),
+                    "product_name": product.get("name", "Unknown Product"),
+                    "category": product.get("category", "Uncategorized"),
+                    "current_stock": current_stock,
+                    "units_sold_in_period": 0,
+                    "average_daily_sales": 0,
+                    "days_remaining": None,
+                    "reorder_point": 5,
+                    "suggested_reorder_quantity": max(
+                        0, fallback_target_stock - current_stock
+                    ),
+                    "lead_time_days": lead_time_days,
+                    "target_stock": fallback_target_stock,
+                    "recommendation_note": "Low stock; insufficient recent sales history, so a minimum-stock fallback is used."
+                })
             continue
 
         days_remaining = round(
