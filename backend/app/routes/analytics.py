@@ -1,7 +1,9 @@
 from datetime import datetime, timezone, timedelta
 import re
-from fastapi import APIRouter
+from bson import ObjectId
+from fastapi import APIRouter, Depends, HTTPException
 from app.database.connection import db
+from app.dependencies.auth import require_roles
 
 router = APIRouter(
     prefix="/analytics",
@@ -9,21 +11,63 @@ router = APIRouter(
 )
 
 
-@router.get("/sales-summary")
-def sales_summary():
-    transactions = list(
-        db.transactions.find({"payment_status": "completed"})
+def get_vendor_for_user(current_user):
+    user_id = str(current_user["id"])
+    vendor = db.vendors.find_one({"user_id": user_id})
+    if not vendor and ObjectId.is_valid(user_id):
+        vendor = db.vendors.find_one({"user_id": ObjectId(user_id)})
+    if not vendor:
+        raise HTTPException(
+            status_code=404,
+            detail="No vendor profile is linked to this account."
+        )
+    return vendor
+
+
+def get_completed_transactions(current_user):
+    transaction_filter = {
+        "payment_status": {"$regex": "^completed$", "$options": "i"}
+    }
+
+    if current_user["role"] == "admin":
+        return list(db.transactions.find(transaction_filter))
+
+    vendor = get_vendor_for_user(current_user)
+    vendor_ids = [str(vendor["_id"]), vendor["_id"]]
+    products = list(
+        db.products.find(
+            {"vendor_id": {"$in": vendor_ids}},
+            {"_id": 1}
+        )
     )
 
+    product_ids = []
+    for product in products:
+        product_ids.extend([product["_id"], str(product["_id"])])
+
+    transaction_filter["$or"] = [
+        {"vendor_id": {"$in": vendor_ids}},
+        {"product_id": {"$in": product_ids}}
+    ]
+
+    return list(db.transactions.find(transaction_filter))
+
+
+@router.get("/sales-summary")
+def sales_summary(
+    current_user: dict = Depends(require_roles("admin"))
+):
+    transactions = get_completed_transactions(current_user)
+
     total_revenue = sum(
-        transaction.get("total_amount", 0)
+        float(transaction.get("total_amount", 0) or 0)
         for transaction in transactions
     )
 
     total_transactions = len(transactions)
 
     total_units_sold = sum(
-        transaction.get("quantity", 0)
+        int(transaction.get("quantity", 0) or 0)
         for transaction in transactions
     )
 
@@ -36,10 +80,12 @@ def sales_summary():
 
 
 @router.get("/top-products")
-def top_products():
+def top_products(
+    current_user: dict = Depends(require_roles("admin"))
+):
     results = list(
         db.transactions.aggregate([
-            {"$match": {"payment_status": "completed"}},
+            {"$match": {"payment_status": {"$regex": "^completed$", "$options": "i"}}},
             {
                 "$group": {
                     "_id": "$product_id",
@@ -53,20 +99,28 @@ def top_products():
     )
 
     for item in results:
-        product = db.products.find_one(
-            {"_id": __import__("bson").ObjectId(item["_id"])}
-        )
+        raw_product_id = item["_id"]
+        product_query = {"_id": raw_product_id}
+        if isinstance(raw_product_id, str) and ObjectId.is_valid(raw_product_id):
+            product_query = {"_id": ObjectId(raw_product_id)}
+        elif isinstance(raw_product_id, ObjectId):
+            product_query = {"_id": raw_product_id}
 
-        item["product_id"] = item.pop("_id")
+        product = db.products.find_one(product_query)
+
+        item["product_id"] = str(item.pop("_id"))
         item["product_name"] = (
-            product["name"] if product else "Unknown Product"
+            product.get("name", "Unknown Product") if product else "Unknown Product"
         )
-        item["total_revenue"] = round(item["total_revenue"], 2)
+        item["total_revenue"] = round(float(item.get("total_revenue", 0) or 0), 2)
 
     return results
-@router.get("/inventory-turnover")
-def inventory_turnover():
 
+
+@router.get("/inventory-turnover")
+def inventory_turnover(
+    current_user: dict = Depends(require_roles("admin"))
+):
     end_date = datetime.now(timezone.utc)
     start_date = end_date - timedelta(days=30)
 
@@ -76,10 +130,9 @@ def inventory_turnover():
     for product in products:
         product_id = product["_id"]
 
-        # Fetch completed sales in last 30 days
         sales = list(db.transactions.find({
-            "product_id": str(product_id),
-            "payment_status": "completed",
+            "product_id": {"$in": [str(product_id), product_id]},
+            "payment_status": {"$regex": "^completed$", "$options": "i"},
             "created_at": {
                 "$gte": start_date,
                 "$lte": end_date
@@ -87,13 +140,12 @@ def inventory_turnover():
         }))
 
         units_sold = sum(
-            sale.get("quantity", 0)
+            int(sale.get("quantity", 0) or 0)
             for sale in sales
         )
 
-        # Fetch restocking movements in last 30 days
         restock_movements = list(db.inventory_movements.find({
-            "product_id": product_id,
+            "product_id": {"$in": [product_id, str(product_id)]},
             "action": "restock",
             "created_at": {
                 "$gte": start_date,
@@ -102,20 +154,13 @@ def inventory_turnover():
         }))
 
         restocked_units = sum(
-            movement.get("quantity", 0)
+            int(movement.get("quantity", 0) or 0)
             for movement in restock_movements
         )
 
         current_stock = product.get("stock_quantity", 0)
-
-        # Estimate opening stock
-        opening_stock = (
-            current_stock - restocked_units + units_sold
-        )
-
-        average_inventory = (
-            opening_stock + current_stock
-        ) / 2
+        opening_stock = current_stock - restocked_units + units_sold
+        average_inventory = (opening_stock + current_stock) / 2
 
         if average_inventory > 0:
             turnover_ratio = units_sold / average_inventory
@@ -147,27 +192,22 @@ def inventory_turnover():
         "end_date": end_date.isoformat(),
         "total_products": len(results),
         "inventory_turnover": results
-   }
+    }
+
 
 @router.get("/customer-analytics")
-def customer_analytics():
-
-    from bson import ObjectId
-
-    transactions = list(db.transactions.find({
-        "payment_status": {"$regex": "^completed$", "$options": "i"}
-    }))
-
+def customer_analytics(
+    current_user: dict = Depends(require_roles("admin", "vendor"))
+):
+    transactions = get_completed_transactions(current_user)
     customer_data = {}
 
     for transaction in transactions:
         raw_customer_id = transaction.get("customer_id")
-
         if not raw_customer_id:
             continue
 
         customer_id = str(raw_customer_id)
-
         if customer_id not in customer_data:
             customer_data[customer_id] = {
                 "customer_id": customer_id,
@@ -180,7 +220,6 @@ def customer_analytics():
         unit_price = float(transaction.get("unit_price", 0) or 0)
         transaction_total = transaction.get("total_amount")
 
-        # Older transaction records may not have total_amount saved.
         if transaction_total is None or transaction_total == "":
             transaction_total = quantity * unit_price
 
@@ -189,10 +228,7 @@ def customer_analytics():
         customer_data[customer_id]["total_spent"] += float(transaction_total or 0)
 
     customers = []
-
     for customer_id, metrics in customer_data.items():
-        # Customer IDs may come from newer ObjectId-based accounts or
-        # older records that stored a string ID, user_id, or email.
         user_queries = [
             {"_id": customer_id},
             {"id": customer_id},
@@ -215,17 +251,14 @@ def customer_analytics():
             })
 
         user = db.users.find_one({"$or": user_queries})
-
         total_orders = metrics["total_orders"]
         total_spent = round(metrics["total_spent"], 2)
-
         registered_name = (
             user.get("name") or user.get("full_name") or user.get("username")
         ) if user else None
 
         customers.append({
             **metrics,
-            # Keep unmatched sample/guest IDs visible without inventing an identity.
             "customer_name": registered_name or f"Guest Customer ({customer_id})",
             "email": user.get("email") if user else None,
             "total_order_value": total_spent,
@@ -234,10 +267,13 @@ def customer_analytics():
         })
 
     customers.sort(key=lambda customer: customer["total_order_value"], reverse=True)
-
-    total_revenue = round(sum(customer["total_order_value"] for customer in customers), 2)
+    total_revenue = round(
+        sum(customer["total_order_value"] for customer in customers), 2
+    )
     total_customers = len(customers)
-    repeat_customers = sum(1 for customer in customers if customer["total_orders"] > 1)
+    repeat_customers = sum(
+        1 for customer in customers if customer["total_orders"] > 1
+    )
 
     return {
         "total_customers": total_customers,
@@ -252,37 +288,38 @@ def customer_analytics():
 
 
 @router.get("/customer-segmentation")
-def customer_segmentation():
+def customer_segmentation(
+    current_user: dict = Depends(require_roles("admin", "vendor"))
+):
     from sklearn.cluster import KMeans
     from sklearn.preprocessing import StandardScaler
 
-    transactions = list(db.transactions.find({
-        "payment_status": "completed"
-    }))
-
+    transactions = get_completed_transactions(current_user)
     customer_data = {}
 
     for transaction in transactions:
-        customer_id = transaction.get("customer_id")
-
-        if not customer_id:
+        raw_customer_id = transaction.get("customer_id")
+        if not raw_customer_id:
             continue
 
+        customer_id = str(raw_customer_id)
         if customer_id not in customer_data:
             customer_data[customer_id] = {
                 "customer_id": customer_id,
                 "total_orders": 0,
                 "total_units_purchased": 0,
-                "total_spent": 0
+                "total_spent": 0.0
             }
 
+        quantity = int(transaction.get("quantity", 0) or 0)
+        unit_price = float(transaction.get("unit_price", 0) or 0)
+        transaction_total = transaction.get("total_amount")
+        if transaction_total is None or transaction_total == "":
+            transaction_total = quantity * unit_price
+
         customer_data[customer_id]["total_orders"] += 1
-        customer_data[customer_id]["total_units_purchased"] += (
-            transaction.get("quantity", 0)
-        )
-        customer_data[customer_id]["total_spent"] += (
-            transaction.get("total_amount", 0)
-        )
+        customer_data[customer_id]["total_units_purchased"] += quantity
+        customer_data[customer_id]["total_spent"] += float(transaction_total or 0)
 
     customers = list(customer_data.values())
 
@@ -304,7 +341,6 @@ def customer_segmentation():
 
     scaler = StandardScaler()
     scaled_features = scaler.fit_transform(features)
-
     number_of_clusters = min(3, len(customers))
 
     model = KMeans(
@@ -312,17 +348,14 @@ def customer_segmentation():
         random_state=42,
         n_init=10
     )
-
     cluster_labels = model.fit_predict(scaled_features)
 
     for index, customer in enumerate(customers):
         customer["cluster"] = int(cluster_labels[index])
 
     cluster_summary = {}
-
     for customer in customers:
         cluster_id = customer["cluster"]
-
         if cluster_id not in cluster_summary:
             cluster_summary[cluster_id] = {
                 "cluster": cluster_id,
@@ -333,18 +366,11 @@ def customer_segmentation():
             }
 
         cluster_summary[cluster_id]["customers"] += 1
-        cluster_summary[cluster_id]["total_spent"] += (
-            customer["total_spent"]
-        )
-        cluster_summary[cluster_id]["total_orders"] += (
-            customer["total_orders"]
-        )
-        cluster_summary[cluster_id]["total_units_purchased"] += (
-            customer["total_units_purchased"]
-        )
+        cluster_summary[cluster_id]["total_spent"] += customer["total_spent"]
+        cluster_summary[cluster_id]["total_orders"] += customer["total_orders"]
+        cluster_summary[cluster_id]["total_units_purchased"] += customer["total_units_purchased"]
 
     segments = list(cluster_summary.values())
-
     for segment in segments:
         segment["total_spent"] = round(segment["total_spent"], 2)
 
