@@ -448,7 +448,7 @@ const lowStockProducts = products.filter((product) => {
 
         <div className="analytics-card">
           <p>Total Clusters</p>
-          <h3>{customerSegmentation.number_of_clusters}</h3>
+          <h3>{customerSegmentation.number_of_clusters ?? "N/A"}</h3>
         </div>
 
         <div className="analytics-card">
@@ -483,7 +483,9 @@ const lowStockProducts = products.filter((product) => {
 <div style={{ marginTop: "20px", marginBottom: "20px" }}>
   <h3>Cluster Spending Comparison</h3>
 
-  {customerSegmentation.segments.map((segment) => (
+  {(customerSegmentation.segments || []).length === 0 ? (
+    <p className="empty">Cluster comparison will appear when there is enough customer data for segmentation.</p>
+  ) : (customerSegmentation.segments || []).map((segment) => (
     <div key={`chart-${segment.cluster}`} style={{ marginBottom: "15px" }}>
       <p style={{ marginBottom: "5px" }}>
         Cluster {segment.cluster} — ₹{segment.total_spent}
@@ -521,7 +523,7 @@ const lowStockProducts = products.filter((product) => {
   ))}
 </div>
 
-  {customerSegmentation.segments.map((segment) => {
+  {(customerSegmentation.segments || []).map((segment) => {
     const clusterCustomers = (customerSegmentation.customers || []).filter(
       (customer) => customer.cluster === segment.cluster
     );
@@ -667,7 +669,7 @@ const lowStockProducts = products.filter((product) => {
 
               <td>{item.current_stock}</td>
               <td>{item.average_daily_sales}</td>
-              <td>{item.days_remaining}</td>
+              <td>{item.days_remaining ?? "N/A"}</td>
               <td>{item.reorder_point}</td>
 
               <td>
@@ -740,7 +742,7 @@ const lowStockProducts = products.filter((product) => {
 
         <div className="metric-card">
           <p>Average Daily Demand</p>
-          <h3>{forecastData.average_daily_demand}</h3>
+          <h3>{forecastData.average_daily_demand ?? "N/A"}</h3>
         </div>
 
         <div className="metric-card">
