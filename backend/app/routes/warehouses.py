@@ -117,25 +117,41 @@ def allocate_stock(allocation: WarehouseStockAllocation, current_user: dict = De
             detail="Stock allocation failed. Please check available stock."
         )
 
-    # Add allocated stock to the warehouse inventory.
-    db.warehouse_inventory.update_one(
-        {
-            "product_id": product_id,
-            "warehouse_id": warehouse_id
-        },
-        {
-            "$inc": {"quantity": allocation.quantity},
-            "$set": {
-                "product_name": product.get("name", "Unknown Product"),
-                "warehouse_name": warehouse.get("name")
-            },
-            "$setOnInsert": {
+    # Add allocated stock to the warehouse inventory. If this write fails,
+    # compensate by returning the quantity to the main product stock.
+    try:
+        db.warehouse_inventory.update_one(
+            {
                 "product_id": product_id,
                 "warehouse_id": warehouse_id
-            }
-        },
-        upsert=True
-    )
+            },
+            {
+                "$inc": {"quantity": allocation.quantity},
+                "$set": {
+                    "product_name": product.get("name", "Unknown Product"),
+                    "warehouse_name": warehouse.get("name")
+                },
+                "$setOnInsert": {
+                    "product_id": product_id,
+                    "warehouse_id": warehouse_id
+                }
+            },
+            upsert=True
+        )
+    except Exception:
+        rollback = db.products.update_one(
+            {"_id": product_id},
+            {"$inc": {"stock_quantity": allocation.quantity}}
+        )
+        if rollback.modified_count != 1:
+            raise HTTPException(
+                status_code=500,
+                detail="Warehouse allocation failed and product stock rollback needs manual reconciliation."
+            )
+        raise HTTPException(
+            status_code=500,
+            detail="Warehouse allocation failed. Product stock was restored."
+        )
 
     return {
         "message": "Stock allocated to warehouse successfully",
@@ -262,9 +278,10 @@ def transfer_stock(transfer: WarehouseStockTransfer, current_user: dict = Depend
             detail="Stock transfer failed. Please check source stock."
         )
 
+    destination_updated = False
     try:
-        # Add stock to destination
-        db.warehouse_inventory.update_one(
+        # Add stock to destination.
+        destination_result = db.warehouse_inventory.update_one(
             {
                 "product_id": product_id,
                 "warehouse_id": destination_id
@@ -282,8 +299,15 @@ def transfer_stock(transfer: WarehouseStockTransfer, current_user: dict = Depend
             },
             upsert=True
         )
+        destination_updated = (
+            destination_result.modified_count == 1
+            or destination_result.upserted_id is not None
+        )
+        if not destination_updated:
+            raise RuntimeError("Destination inventory was not updated.")
 
-        # Record transfer history
+        # Record transfer history only after both inventory writes succeed.
+        from datetime import datetime, timezone
         db.warehouse_transfers.insert_one({
             "product_id": product_id,
             "product_name": product.get("name", "Unknown Product"),
@@ -293,23 +317,40 @@ def transfer_stock(transfer: WarehouseStockTransfer, current_user: dict = Depend
             "destination_warehouse_name": destination.get("name"),
             "quantity": transfer.quantity,
             "status": "completed",
-            "created_at": __import__("datetime").datetime.now(
-                __import__("datetime").timezone.utc
-            )
+            "created_at": datetime.now(timezone.utc)
         })
 
     except Exception:
-        # Restore source stock if destination update or history fails
-        db.warehouse_inventory.update_one(
+        # Undo the destination increment first, then restore the source.
+        rollback_ok = True
+        if destination_updated:
+            destination_rollback = db.warehouse_inventory.update_one(
+                {
+                    "product_id": product_id,
+                    "warehouse_id": destination_id,
+                    "quantity": {"$gte": transfer.quantity}
+                },
+                {"$inc": {"quantity": -transfer.quantity}}
+            )
+            rollback_ok = destination_rollback.modified_count == 1
+
+        source_rollback = db.warehouse_inventory.update_one(
             {
                 "product_id": product_id,
                 "warehouse_id": source_id
             },
             {"$inc": {"quantity": transfer.quantity}}
         )
+        rollback_ok = rollback_ok and source_rollback.modified_count == 1
+
+        if not rollback_ok:
+            raise HTTPException(
+                status_code=500,
+                detail="Transfer failed and rollback was incomplete; warehouse inventory needs manual reconciliation."
+            )
         raise HTTPException(
             status_code=500,
-            detail="Transfer failed. Source stock restoration was attempted."
+            detail="Transfer failed. Both warehouse inventory changes were rolled back."
         )
     return {
         "message": "Stock transferred successfully",
