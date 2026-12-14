@@ -252,8 +252,14 @@ const response = await fetch(url, {
     setTurnoverLoading(true);
     setTurnoverError("");
 
+    const token = localStorage.getItem("shopsense_token");
     const response = await fetch(
-      `${API}/analytics/inventory-turnover`
+      `${API}/analytics/inventory-turnover`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      }
     );
 
     if (!response.ok) {
