@@ -1,6 +1,7 @@
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from app.database.connection import db
+from app.dependencies.auth import require_roles
 
 from sklearn.cluster import KMeans
 from sklearn.preprocessing import StandardScaler
@@ -19,7 +20,7 @@ router = APIRouter(
 # ==========================================
 
 @router.get("/analytics")
-def customer_analytics():
+def customer_analytics(current_user: dict = Depends(require_roles("admin"))):
 
     customers = list(
         db.users.find({"role": "customer"})
@@ -83,7 +84,7 @@ def customer_analytics():
 # ==========================================
 
 @router.get("/segmentation")
-def customer_segmentation():
+def customer_segmentation(current_user: dict = Depends(require_roles("admin"))):
 
     customers = list(
         db.users.find({"role": "customer"})
