@@ -219,12 +219,14 @@ def customer_analytics():
         total_orders = metrics["total_orders"]
         total_spent = round(metrics["total_spent"], 2)
 
+        registered_name = (
+            user.get("name") or user.get("full_name") or user.get("username")
+        ) if user else None
+
         customers.append({
             **metrics,
-            "customer_name": (
-                (user.get("name") or user.get("full_name") or user.get("username"))
-                if user else "Customer"
-            ),
+            # Keep unmatched sample/guest IDs visible without inventing an identity.
+            "customer_name": registered_name or f"Guest Customer ({customer_id})",
             "email": user.get("email") if user else None,
             "total_order_value": total_spent,
             "total_spent": total_spent,
