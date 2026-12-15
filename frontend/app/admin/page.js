@@ -2474,7 +2474,7 @@ const response = await fetch(`${API}/vendors/`, {
     </div>
     <div className="rounded-xl bg-emerald-50 p-4">
       <p className="text-sm text-slate-600">Categories</p>
-      <p className="mt-1 text-2xl font-bold text-emerald-700">{categorySales.length || [...new Set(products.map((product) => String(product.category || "").trim().toLowerCase()).filter(Boolean))].length}</p>
+      <p className="mt-1 text-2xl font-bold text-emerald-700">{new Set(products.map((product) => String(product.category || "Uncategorized").trim().toLowerCase()).filter(Boolean)).size}</p>
       <p className="mt-1 text-xs text-slate-500">Distinct product groups</p>
     </div>
     <div className="rounded-xl bg-amber-50 p-4">
