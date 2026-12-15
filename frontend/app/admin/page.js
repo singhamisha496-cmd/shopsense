@@ -367,30 +367,6 @@ useEffect(() => {
     },
   ];
 
-  const transactionStatuses = [...new Set(transactions.map((transaction) => transaction.payment_status || "Recorded"))];
-  const filteredTransactions = [...transactions]
-    .filter((transaction) => {
-      const query = transactionSearch.trim().toLowerCase();
-      const searchable = [
-        transaction._id,
-        getProductName(transaction),
-        getVendorName(transaction.vendor_id),
-        transaction.payment_status,
-      ].join(" ").toLowerCase();
-      const matchesSearch = !query || searchable.includes(query);
-      const matchesStatus = transactionStatus === "All" || (transaction.payment_status || "Recorded") === transactionStatus;
-      return matchesSearch && matchesStatus;
-    })
-    .sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime());
-  const filteredTransactionRevenue = filteredTransactions.reduce((total, transaction) => total + Number(transaction.total_amount || 0), 0);
-  const analyticsVendorData = Object.values(transactions.reduce((groups, transaction) => {
-    const name = getVendorName(transaction.vendor_id);
-    if (!groups[name]) groups[name] = { name, revenue: 0, orders: 0 };
-    groups[name].revenue += Number(transaction.total_amount || 0);
-    groups[name].orders += 1;
-    return groups;
-  }, {})).sort((a, b) => b.revenue - a.revenue).slice(0, 7);
-
   const recentTransactions = [...transactions]
     .sort(
       (a, b) =>
@@ -495,6 +471,30 @@ console.table(revenueChartData);
     const vendor = vendors.find((item) => item._id === vendorId);
     return vendor?.business_name || vendor?.name || "Vendor";
   };
+
+  const transactionStatuses = [...new Set(transactions.map((transaction) => transaction.payment_status || "Recorded"))];
+  const filteredTransactions = [...transactions]
+    .filter((transaction) => {
+      const query = transactionSearch.trim().toLowerCase();
+      const searchable = [
+        transaction._id,
+        getProductName(transaction),
+        getVendorName(transaction.vendor_id),
+        transaction.payment_status,
+      ].join(" ").toLowerCase();
+      const matchesSearch = !query || searchable.includes(query);
+      const matchesStatus = transactionStatus === "All" || (transaction.payment_status || "Recorded") === transactionStatus;
+      return matchesSearch && matchesStatus;
+    })
+    .sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime());
+  const filteredTransactionRevenue = filteredTransactions.reduce((total, transaction) => total + Number(transaction.total_amount || 0), 0);
+  const analyticsVendorData = Object.values(transactions.reduce((groups, transaction) => {
+    const name = getVendorName(transaction.vendor_id);
+    if (!groups[name]) groups[name] = { name, revenue: 0, orders: 0 };
+    groups[name].revenue += Number(transaction.total_amount || 0);
+    groups[name].orders += 1;
+    return groups;
+  }, {})).sort((a, b) => b.revenue - a.revenue).slice(0, 7);
   const navTo = (name) => setActive(name);
 
 const [stockProductId, setStockProductId] = useState("");
