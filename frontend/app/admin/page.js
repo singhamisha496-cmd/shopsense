@@ -1617,7 +1617,20 @@ const response = await fetch(`${API}/vendors/`, {
       ) : (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {warehouseSummaries.map((warehouse) => (
-            <div key={warehouse._id} className="rounded-xl border border-slate-200 bg-white p-4">
+            <button
+              key={warehouse._id}
+              type="button"
+              onClick={() => {
+                setSelectedWarehouse(warehouse._id);
+                loadWarehouseInventory(warehouse._id);
+                document.getElementById("warehouse-stock-details")?.scrollIntoView({
+                  behavior: "smooth",
+                  block: "start",
+                });
+              }}
+              aria-pressed={String(selectedWarehouse) === String(warehouse._id)}
+              className={`w-full rounded-xl border p-4 text-left transition hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-indigo-500 ${String(selectedWarehouse) === String(warehouse._id) ? "border-indigo-500 bg-indigo-50/40 ring-1 ring-indigo-200" : "border-slate-200 bg-white"}`}
+            >
               <div className="mb-3 flex items-start justify-between gap-2">
                 <h5 className="font-semibold text-slate-900">{warehouse.name}</h5>
                 <span className={`rounded-full px-2 py-1 text-[10px] font-semibold ${warehouse.status === "active" ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>
@@ -1643,7 +1656,10 @@ const response = await fetch(`${API}/vendors/`, {
                 </div>
               </div>
               {warehouse.location && <p className="mt-3 text-xs text-slate-500">Location: {warehouse.location}</p>}
-            </div>
+              <p className="mt-3 text-xs font-semibold text-indigo-600">
+                {String(selectedWarehouse) === String(warehouse._id) ? "Currently viewing" : "View warehouse stock →"}
+              </p>
+            </button>
           ))}
         </div>
       )}
@@ -1678,10 +1694,27 @@ const response = await fetch(`${API}/vendors/`, {
   </p>
 )}
 
-<div className="mb-6 overflow-x-auto rounded-xl border border-slate-100">
-  <h4 className="p-4 font-bold text-slate-900">
-    Warehouse-wise Stock
-  </h4>
+<div id="warehouse-stock-details" className="mb-6 scroll-mt-6 overflow-x-auto rounded-xl border border-slate-100">
+  <div className="flex flex-wrap items-center justify-between gap-2 p-4">
+    <div>
+      <h4 className="font-bold text-slate-900">
+        Warehouse-wise Stock
+      </h4>
+      <p className="mt-1 text-xs text-slate-500">
+        {warehouses.find((warehouse) => String(warehouse._id) === String(selectedWarehouse))?.name || "Select a warehouse"} · Low-stock rows are highlighted.
+      </p>
+    </div>
+    {selectedWarehouse && (
+      <button
+        type="button"
+        onClick={() => loadWarehouseInventory(selectedWarehouse)}
+        disabled={warehouseInventoryLoading}
+        className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 disabled:opacity-50"
+      >
+        {warehouseInventoryLoading ? "Refreshing…" : "Refresh stock"}
+      </button>
+    )}
+  </div>
 
   {warehouseInventoryLoading ? (
     <p className="p-4 text-sm text-slate-500">
@@ -1698,15 +1731,17 @@ const response = await fetch(`${API}/vendors/`, {
       </thead>
       <tbody>
         {warehouseInventory.map((item) => (
-          <tr key={item._id} className="border-t border-slate-100">
+          <tr key={item._id} className={`border-t ${Number(item.quantity || 0) <= 5 ? "border-amber-200 bg-amber-50/70" : "border-slate-100"}`}>
             <td className="px-4 py-3 font-semibold">
               {item.product_name}
             </td>
             <td className="px-4 py-3">
               {item.warehouse_name}
             </td>
-            <td className="px-4 py-3 font-bold">
-              {item.quantity}
+            <td className="px-4 py-3">
+              <span className={`inline-flex rounded-full px-2.5 py-1 font-bold ${Number(item.quantity || 0) <= 0 ? "bg-rose-100 text-rose-700" : Number(item.quantity || 0) <= 5 ? "bg-amber-100 text-amber-800" : "bg-emerald-100 text-emerald-700"}`}>
+                {Number(item.quantity || 0)} {Number(item.quantity || 0) <= 0 ? "· Out of stock" : Number(item.quantity || 0) <= 5 ? "· Low stock" : ""}
+              </span>
             </td>
           </tr>
         ))}
