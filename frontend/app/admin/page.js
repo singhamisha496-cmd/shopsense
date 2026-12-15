@@ -81,6 +81,11 @@ const [turnoverPeriod, setTurnoverPeriod] = useState("");
   const [transactionStatus, setTransactionStatus] = useState("All");
 
 const [stockMovements, setStockMovements] = useState([]);
+const [reorderRecommendations, setReorderRecommendations] = useState([]);
+const [reorderLoading, setReorderLoading] = useState(false);
+const [reorderError, setReorderError] = useState("");
+const [inventorySearch, setInventorySearch] = useState("");
+const [inventoryStatusFilter, setInventoryStatusFilter] = useState("All");
 const [warehouses, setWarehouses] = useState([]);
 const [warehouseLoading, setWarehouseLoading] = useState(false);
 const [selectedWarehouse, setSelectedWarehouse] = useState("");
@@ -306,8 +311,10 @@ useEffect(() => {
 }, [loadDashboard]);
 
 useEffect(() => {
-  if (active === "Inventory Turnover") {
-    loadInventoryTurnover();
+  if (active === "Inventory Turnover") loadInventoryTurnover();
+  if (active === "Inventory") {
+    loadStockMovements();
+    loadReorderRecommendations();
   }
 }, [active]);
 
@@ -552,6 +559,17 @@ const revenueDifference = last7DaysRevenue - last30DaysRevenue;
     return String(a.name || "").localeCompare(String(b.name || ""));
   });
 
+  const filteredInventoryProducts = products.filter((product) => {
+    const query = inventorySearch.trim().toLowerCase();
+    const matchesSearch = !query || [product.name, product.category, getVendorName(product.vendor_id)].filter(Boolean).some((value) => String(value).toLowerCase().includes(query));
+    const stock = Number(product.stock_quantity || 0);
+    const matchesStatus = inventoryStatusFilter === "All" || (inventoryStatusFilter === "Low stock" && stock > 0 && stock <= 10) || (inventoryStatusFilter === "Out of stock" && stock <= 0) || (inventoryStatusFilter === "In stock" && stock > 10);
+    return matchesSearch && matchesStatus;
+  });
+  const lowStockProductCount = products.filter((product) => Number(product.stock_quantity || 0) > 0 && Number(product.stock_quantity || 0) <= 10).length;
+  const outOfStockProductCount = products.filter((product) => Number(product.stock_quantity || 0) <= 0).length;
+  const inventoryUnits = products.reduce((sum, product) => sum + Number(product.stock_quantity || 0), 0);
+
   const vendorPerformance = vendors.map((vendor) => {
     const vendorTransactions = transactions.filter((transaction) => String(transaction.vendor_id) === String(vendor._id));
     const vendorProducts = products.filter((product) => String(product.vendor_id) === String(vendor._id));
@@ -604,6 +622,8 @@ const response = await fetch(
     setStockMessage("Stock updated successfully!");
     setStockChange("");
     await loadDashboard();
+    await loadStockMovements();
+    await loadReorderRecommendations();
   } catch (error) {
     setStockMessage(error.message);
   } finally {
@@ -627,6 +647,23 @@ const response = await fetch(
     setStockMovements(data.movements || []);
   } catch (error) {
     console.error("Stock movements error:", error);
+  }
+};
+
+const loadReorderRecommendations = async () => {
+  setReorderLoading(true);
+  setReorderError("");
+  try {
+    const response = await fetch(`${API}/inventory/reorder-recommendations?lookback_days=30&lead_time_days=7&target_days=30`, {
+      headers: { Authorization: `Bearer ${localStorage.getItem("shopsense_token")}` },
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || "Unable to load reorder recommendations.");
+    setReorderRecommendations(data.recommendations || []);
+  } catch (error) {
+    setReorderError(error.message || "Unable to load reorder recommendations.");
+  } finally {
+    setReorderLoading(false);
   }
 };
 const loadWarehouses = async () => {
@@ -2010,6 +2047,12 @@ const response = await fetch(`${API}/vendors/`, {
       </p>
     </div>
 
+    <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="rounded-xl border border-slate-100 bg-slate-50 p-4"><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Total stock units</p><p className="mt-1 text-2xl font-bold text-slate-900">{inventoryUnits.toLocaleString("en-IN")}</p><p className="text-xs text-slate-500">{products.length} products tracked</p></div>
+      <div className="rounded-xl border border-amber-100 bg-amber-50 p-4"><p className="text-xs font-semibold uppercase tracking-wide text-amber-700">Low stock</p><p className="mt-1 text-2xl font-bold text-amber-900">{lowStockProductCount}</p><p className="text-xs text-amber-700">1–10 units remaining</p></div>
+      <div className="rounded-xl border border-red-100 bg-red-50 p-4"><p className="text-xs font-semibold uppercase tracking-wide text-red-700">Out of stock</p><p className="mt-1 text-2xl font-bold text-red-900">{outOfStockProductCount}</p><p className="text-xs text-red-700">Products needing immediate restock</p></div>
+    </div>
+
     <form
       onSubmit={updateStock}
       className="mb-6 grid grid-cols-1 gap-4 rounded-xl bg-slate-50 p-4 sm:grid-cols-3"
@@ -2051,6 +2094,11 @@ const response = await fetch(`${API}/vendors/`, {
       )}
     </form>
 
+    <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_190px]">
+      <input value={inventorySearch} onChange={(e) => setInventorySearch(e.target.value)} placeholder="Search inventory by product, category or vendor..." className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-indigo-500" />
+      <select value={inventoryStatusFilter} onChange={(e) => setInventoryStatusFilter(e.target.value)} className="rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm"><option>All</option><option>In stock</option><option>Low stock</option><option>Out of stock</option></select>
+    </div>
+    <p className="mb-3 text-xs text-slate-500">Showing {filteredInventoryProducts.length} of {products.length} products · Low-stock threshold: 10 units</p>
     <div className="overflow-x-auto">
       <table className="w-full min-w-[600px] text-left text-sm">
         <thead className="bg-slate-50 text-xs uppercase text-slate-500">
@@ -2062,7 +2110,7 @@ const response = await fetch(`${API}/vendors/`, {
           </tr>
         </thead>
         <tbody>
-          {products.map((product) => {
+          {filteredInventoryProducts.map((product) => {
             const quantity = Number(product.stock_quantity || 0);
             const status =
               quantity === 0
@@ -2095,7 +2143,7 @@ const response = await fetch(`${API}/vendors/`, {
             );
           })}
 
-          {!loading && products.length === 0 && (
+          {!loading && filteredInventoryProducts.length === 0 && (
             <tr>
               <td colSpan={4} className="px-4 py-8 text-center text-slate-500">
                 No products available. Add a product first.
@@ -2105,42 +2153,13 @@ const response = await fetch(`${API}/vendors/`, {
         </tbody>
       </table>
     </div>
-        {/* Low Stock Alerts */}
+        {/* Smart Reorder Recommendations */}
     <div className="mt-6 rounded-xl border border-amber-200 bg-amber-50 p-5">
-      <h3 className="text-lg font-bold text-amber-900">
-        Low Stock Alerts
-      </h3>
-      <p className="mt-1 text-sm text-amber-700">
-        Products that need restocking.
-      </p>
-
-      <div className="mt-4 space-y-3">
-        {products
-          .filter((product) => Number(product.stock_quantity || 0) <= 10)
-          .map((product) => (
-            <div
-              key={product._id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white p-3"
-            >
-              <span className="font-medium text-slate-800">
-                {product.name}
-              </span>
-              <span className="text-sm font-semibold text-amber-700">
-                {Number(product.stock_quantity || 0) === 0
-                  ? "Out of Stock"
-                  : `${product.stock_quantity} units left`}
-              </span>
-            </div>
-          ))}
-
-        {products.filter(
-          (product) => Number(product.stock_quantity || 0) <= 10
-        ).length === 0 && (
-          <p className="text-sm text-emerald-700">
-            All products have sufficient stock.
-          </p>
-        )}
-      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="text-lg font-bold text-amber-900">Smart Reorder Recommendations</h3><p className="mt-1 text-sm text-amber-700">Based on recent sales, lead time and target stock coverage.</p></div><button type="button" onClick={loadReorderRecommendations} disabled={reorderLoading} className="rounded-lg border border-amber-300 bg-white px-3 py-2 text-xs font-semibold text-amber-800 disabled:opacity-60">{reorderLoading ? "Refreshing..." : "Refresh suggestions"}</button></div>
+      {reorderError && <p className="mt-3 text-sm text-red-700">{reorderError}</p>}
+      {reorderLoading && reorderRecommendations.length === 0 && <p className="mt-3 text-sm text-amber-800">Loading reorder suggestions...</p>}
+      {!reorderLoading && reorderRecommendations.length === 0 && !reorderError && <p className="mt-3 text-sm text-emerald-700">No reorder action is currently recommended.</p>}
+      <div className="mt-4 space-y-3">{reorderRecommendations.map((item) => <div key={item.product_id} className="flex flex-col gap-2 rounded-lg bg-white p-3 sm:flex-row sm:items-center sm:justify-between"><div><p className="font-semibold text-slate-800">{item.product_name}</p><p className="text-xs text-slate-500">{item.category} · Current stock: {item.current_stock} · Suggested reorder: {item.suggested_reorder_quantity} units</p><p className="mt-1 text-xs text-slate-500">{item.recommendation_note || (item.days_remaining == null ? "Limited sales history; minimum-stock fallback applied." : "Estimated " + item.days_remaining + " days of stock remaining · " + item.units_sold_in_period + " units sold in 30 days.")}</p></div><span className="w-fit rounded-full bg-amber-100 px-3 py-1.5 text-xs font-bold text-amber-800">Reorder suggested</span></div>)}</div>
     </div>
     {/* Stock Movements History */}
 <div className="mt-6 rounded-2xl border border-slate-100 bg-white p-5">
