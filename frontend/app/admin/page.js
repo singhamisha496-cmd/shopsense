@@ -383,6 +383,52 @@ useEffect(() => {
     )
     .slice(0, 5);
 
+  const recentActivity = [
+    ...transactions.map((item) => ({
+      id: `transaction-${item._id}`,
+      type: "transaction",
+      title: "New transaction recorded",
+      detail: `${getProductName(item)} · ${formatMoney(item.total_amount)}`,
+      date: item.created_at,
+      action: "Transactions",
+      icon: "↔",
+      tone: "bg-indigo-100 text-indigo-700",
+    })),
+    ...stockMovements.map((item) => ({
+      id: `movement-${item._id}`,
+      type: "movement",
+      title: item.action === "restock" ? "Inventory restocked" : "Stock updated",
+      detail: `${item.product_name || "Product"} · ${item.quantity || 0} units · ${item.previous_stock ?? "—"} → ${item.new_stock ?? "—"}`,
+      date: item.created_at,
+      action: "Inventory",
+      icon: "▤",
+      tone: "bg-emerald-100 text-emerald-700",
+    })),
+    ...products.map((item) => ({
+      id: `product-${item._id}`,
+      type: "product",
+      title: "Product added",
+      detail: item.name || item.product_name || "New product",
+      date: item.created_at,
+      action: "Products",
+      icon: "▣",
+      tone: "bg-violet-100 text-violet-700",
+    })),
+    ...vendors.map((item) => ({
+      id: `vendor-${item._id}`,
+      type: "vendor",
+      title: "Vendor registered",
+      detail: item.business_name || item.name || item.email || "New vendor",
+      date: item.created_at,
+      action: "Vendors",
+      icon: "♙",
+      tone: "bg-amber-100 text-amber-700",
+    })),
+  ]
+    .filter((item) => item.date && !Number.isNaN(new Date(item.date).getTime()))
+    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+    .slice(0, 8);
+
   const getProductName = (transaction) => {
     const product = products.find(
       (item) => item._id === transaction.product_id
@@ -2181,6 +2227,41 @@ const response = await fetch(`${API}/vendors/`, {
               <span><span className="block text-sm font-semibold text-slate-800">View Transactions</span><span className="mt-1 block text-xs text-slate-500">Open transaction ledger</span></span>
             </button>
           </div>
+        </section>
+
+        <section className="mt-6 rounded-2xl border border-slate-100 bg-white p-5 shadow-sm sm:p-6">
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="text-lg font-bold text-slate-900">Recent Activity</h3>
+              <p className="mt-1 text-sm text-slate-500">Latest transactions, stock changes, product additions and vendor registrations.</p>
+            </div>
+            <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">Latest 8 events</span>
+          </div>
+          {recentActivity.length ? (
+            <div className="relative">
+              <div className="absolute bottom-5 left-5 top-5 w-px bg-slate-200" />
+              <div className="space-y-5">
+                {recentActivity.map((item) => (
+                  <div key={item.id} className="relative flex items-start gap-3">
+                    <span className={`relative z-10 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-base ${item.tone}`}>{item.icon}</span>
+                    <div className="min-w-0 flex-1 pt-0.5">
+                      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                        <p className="text-sm font-semibold text-slate-800">{item.title}</p>
+                        <time className="text-xs text-slate-400">{new Date(item.date).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}</time>
+                      </div>
+                      <p className="mt-1 break-words text-sm text-slate-500">{item.detail}</p>
+                    </div>
+                    <button type="button" onClick={() => setActive(item.action)} className="shrink-0 rounded-lg px-2 py-1 text-xs font-semibold text-indigo-600 transition hover:bg-indigo-50">View</button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="rounded-xl bg-slate-50 px-4 py-8 text-center">
+              <p className="text-sm font-medium text-slate-600">{loading ? "Loading recent activity…" : "No dated activity available yet."}</p>
+              <p className="mt-1 text-xs text-slate-400">New records will appear here when their timestamps are available.</p>
+            </div>
+          )}
         </section>
 
         <section className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-3">
