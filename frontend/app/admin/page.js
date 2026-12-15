@@ -570,6 +570,18 @@ const revenueDifference = last7DaysRevenue - last30DaysRevenue;
   const outOfStockProductCount = products.filter((product) => Number(product.stock_quantity || 0) <= 0).length;
   const inventoryUnits = products.reduce((sum, product) => sum + Number(product.stock_quantity || 0), 0);
 
+  const selectedTransferProduct = products.find(
+    (product) => String(product._id) === String(transferProduct)
+  );
+  const transferVendorId = selectedTransferProduct?.vendor_id
+    ? String(selectedTransferProduct.vendor_id)
+    : "";
+  const transferVendorWarehouses = transferVendorId
+    ? warehouses.filter(
+        (warehouse) => String(warehouse.vendor_id) === transferVendorId
+      )
+    : [];
+
   const vendorPerformance = vendors.map((vendor) => {
     const vendorTransactions = transactions.filter((transaction) => String(transaction.vendor_id) === String(vendor._id));
     const vendorProducts = products.filter((product) => String(product.vendor_id) === String(vendor._id));
@@ -783,6 +795,27 @@ const handleStockTransfer = async (e) => {
 
   if (transferSource === transferDestination) {
     setTransferMessage("Source and destination warehouses must be different.");
+    return;
+  }
+
+  const product = products.find(
+    (item) => String(item._id) === String(transferProduct)
+  );
+  const sourceWarehouse = warehouses.find(
+    (item) => String(item._id) === String(transferSource)
+  );
+  const destinationWarehouse = warehouses.find(
+    (item) => String(item._id) === String(transferDestination)
+  );
+  const productVendorId = String(product?.vendor_id || "");
+  if (
+    !productVendorId ||
+    !sourceWarehouse ||
+    !destinationWarehouse ||
+    String(sourceWarehouse.vendor_id || "") !== productVendorId ||
+    String(destinationWarehouse.vendor_id || "") !== productVendorId
+  ) {
+    setTransferMessage("Product and both warehouses must belong to the same vendor. Please reselect the transfer details.");
     return;
   }
 
@@ -1561,7 +1594,12 @@ const response = await fetch(`${API}/vendors/`, {
     <select
       required
       value={transferProduct}
-      onChange={(e) => setTransferProduct(e.target.value)}
+      onChange={(e) => {
+        setTransferProduct(e.target.value);
+        setTransferSource("");
+        setTransferDestination("");
+        setTransferMessage("");
+      }}
       className="rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm"
     >
       <option value="">Select Product</option>
@@ -1576,11 +1614,16 @@ const response = await fetch(`${API}/vendors/`, {
     <select
       required
       value={transferSource}
-      onChange={(e) => setTransferSource(e.target.value)}
-      className="rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm"
+      onChange={(e) => {
+        setTransferSource(e.target.value);
+        if (e.target.value === transferDestination) setTransferDestination("");
+        setTransferMessage("");
+      }}
+      disabled={!transferProduct || transferVendorWarehouses.length === 0}
+      className="rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm disabled:bg-slate-100"
     >
       <option value="">Source Warehouse</option>
-      {warehouses.map((warehouse) => (
+      {transferVendorWarehouses.map((warehouse) => (
         <option key={warehouse._id} value={warehouse._id}>
           {warehouse.name}
         </option>
@@ -1591,16 +1634,28 @@ const response = await fetch(`${API}/vendors/`, {
     <select
       required
       value={transferDestination}
-      onChange={(e) => setTransferDestination(e.target.value)}
-      className="rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm"
+      onChange={(e) => {
+        setTransferDestination(e.target.value);
+        setTransferMessage("");
+      }}
+      disabled={!transferProduct || transferVendorWarehouses.length < 2}
+      className="rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm disabled:bg-slate-100"
     >
       <option value="">Destination Warehouse</option>
-      {warehouses.map((warehouse) => (
+      {transferVendorWarehouses
+        .filter((warehouse) => String(warehouse._id) !== String(transferSource))
+        .map((warehouse) => (
         <option key={warehouse._id} value={warehouse._id}>
           {warehouse.name}
         </option>
       ))}
     </select>
+
+    {transferProduct && transferVendorWarehouses.length < 2 && (
+      <p className="text-xs text-amber-700 sm:col-span-2">
+        This product's vendor has {transferVendorWarehouses.length} warehouse(s). At least two warehouses from the same vendor are required for a transfer.
+      </p>
+    )}
 
     {/* Transfer Quantity */}
     <input
