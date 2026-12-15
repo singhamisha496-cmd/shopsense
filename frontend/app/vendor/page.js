@@ -349,6 +349,8 @@ const lowStockProducts = products.filter((product) => {
 
         <div className="top-actions">
           <span className="role-label">Vendor Portal</span>
+          <a href="/vendor/orders" className="workspace-link">Sales &amp; Orders</a>
+          <a href="/vendor/inventory" className="workspace-link">Inventory</a>
           <button className="logout" onClick={handleLogout}>
             Logout
           </button>
@@ -1018,6 +1020,19 @@ const lowStockProducts = products.filter((product) => {
         }
         .brand span { color: #7664e8; }
         .top-actions { display: flex; align-items: center; gap: 16px; }
+        .workspace-link {
+          display: inline-block;
+          padding: 9px 13px;
+          border: 1px solid #e4e0ff;
+          border-radius: 9px;
+          background: #f8f7ff;
+          color: #5b4bc4;
+          text-decoration: none;
+          font-size: 13px;
+          font-weight: 700;
+          white-space: nowrap;
+        }
+        .workspace-link:hover { background: #f0edff; }
         .role-label {
           color: #5b4bc4;
           background: #f0edff;
