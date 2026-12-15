@@ -58,6 +58,7 @@ const formatCompactMoney = (amount) => {
 export default function Home() {
   const [active, setActive] = useState("Dashboard");
   const [period, setPeriod] = useState("This week");
+  const [productCategoryFilter, setProductCategoryFilter] = useState("All");
 
   const [summary, setSummary] = useState(null);
   const [vendors, setVendors] = useState([]);
@@ -2425,29 +2426,87 @@ const response = await fetch(`${API}/vendors/`, {
         </section>
 {/* Product & Category Analysis */}
 <section className="mt-6 rounded-2xl border border-slate-100 bg-white p-5 shadow-sm sm:p-6">
-  <h3 className="text-lg font-bold text-slate-900">
-    Product &amp; Category Analysis
-  </h3>
-  <p className="mt-1 text-sm text-slate-500">
-    Overview of products and their categories
-  </p>
-
-  <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
-    <div className="rounded-xl bg-indigo-50 p-4">
-      <p className="text-sm text-slate-600">Total Products</p>
-      <p className="mt-2 text-2xl font-bold text-indigo-700">
-        {products.length}
-      </p>
+  <div className="flex flex-wrap items-start justify-between gap-3">
+    <div>
+      <h3 className="text-lg font-bold text-slate-900">Product &amp; Category Analysis</h3>
+      <p className="mt-1 text-sm text-slate-500">Explore category mix, product sales and stock health from live marketplace data.</p>
     </div>
+    <button onClick={() => setActive("Products")} className="rounded-xl px-3 py-2 text-sm font-semibold text-indigo-600 hover:bg-indigo-50">Manage products →</button>
+  </div>
 
+  <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+    <div className="rounded-xl bg-indigo-50 p-4">
+      <p className="text-sm text-slate-600">Total products</p>
+      <p className="mt-1 text-2xl font-bold text-indigo-700">{products.length.toLocaleString("en-IN")}</p>
+      <p className="mt-1 text-xs text-slate-500">Across all categories</p>
+    </div>
     <div className="rounded-xl bg-emerald-50 p-4">
       <p className="text-sm text-slate-600">Categories</p>
-      <p className="mt-2 text-2xl font-bold text-emerald-700">
-        {[...new Set(
-          products.map((product) => product.category).filter(Boolean)
-        )].length}
-      </p>
+      <p className="mt-1 text-2xl font-bold text-emerald-700">{categorySales.length || [...new Set(products.map((product) => String(product.category || "").trim().toLowerCase()).filter(Boolean))].length}</p>
+      <p className="mt-1 text-xs text-slate-500">Distinct product groups</p>
     </div>
+    <div className="rounded-xl bg-amber-50 p-4">
+      <p className="text-sm text-slate-600">Products to check</p>
+      <p className="mt-1 text-2xl font-bold text-amber-700">{productAnalytics.filter((product) => Number(product.stock_quantity || 0) <= 5).length}</p>
+      <p className="mt-1 text-xs text-slate-500">Stock at or below 5 units</p>
+    </div>
+  </div>
+
+  <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-2">
+    <div>
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <div><h4 className="font-semibold text-slate-900">Category distribution</h4><p className="text-xs text-slate-500">Number of listed products per category</p></div>
+      </div>
+      {(() => {
+        const distribution = Object.values(productAnalytics.reduce((groups, product) => {
+          const raw = String(product.category || "Uncategorized").trim();
+          const key = raw.toLowerCase();
+          if (!groups[key]) groups[key] = { name: raw, count: 0 };
+          groups[key].count += 1;
+          return groups;
+        }, {})).sort((a, b) => b.count - a.count);
+        return distribution.length ? <div className="space-y-3">
+          {distribution.map((category) => <button key={category.name} onClick={() => setProductCategoryFilter(category.name)} className="w-full rounded-xl p-3 text-left transition hover:bg-slate-50">
+            <div className="mb-1 flex items-center justify-between gap-3 text-sm"><span className="font-medium text-slate-700">{category.name}</span><span className="font-semibold text-slate-900">{category.count} products</span></div>
+            <div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-indigo-500" style={{ width: `${Math.max(3, category.count / Math.max(1, products.length) * 100)}%` }} /></div>
+          </button>)}
+        </div> : <p className="rounded-xl bg-slate-50 p-5 text-sm text-slate-500">Products will appear here when added.</p>;
+      })()}
+    </div>
+
+    <div>
+      <div className="mb-3"><h4 className="font-semibold text-slate-900">Top-selling products</h4><p className="text-xs text-slate-500">Ranked by units sold in recorded transactions</p></div>
+      {topSellingProducts.length ? <div className="space-y-3">
+        {topSellingProducts.map((product, index) => <div key={product._id || product.name} className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 p-3">
+          <div className="min-w-0"><p className="truncate text-sm font-semibold text-slate-800">{index + 1}. {product.name}</p><p className="mt-1 text-xs text-slate-500">{product.unitsSold} units sold</p></div>
+          <p className="shrink-0 text-sm font-semibold text-emerald-700">{formatMoney(product.revenue)}</p>
+        </div>)}
+      </div> : <p className="rounded-xl bg-slate-50 p-5 text-sm text-slate-500">No product sales are recorded yet.</p>}
+    </div>
+  </div>
+
+  <div className="mt-6 border-t border-slate-100 pt-5">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div><h4 className="font-semibold text-slate-900">Product performance</h4><p className="text-xs text-slate-500">Filter products by category and compare sales with available stock.</p></div>
+      <div className="flex flex-wrap gap-2">
+        <button onClick={() => setProductCategoryFilter("All")} className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${productCategoryFilter === "All" ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>All</button>
+        {[...new Set(productAnalytics.map((product) => String(product.category || "Uncategorized").trim()).filter(Boolean))].map((category) => <button key={category} onClick={() => setProductCategoryFilter(category)} className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${productCategoryFilter === category ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>{category}</button>)}
+      </div>
+    </div>
+    <div className="mt-4 overflow-x-auto">
+      <table className="w-full min-w-[650px] text-left text-sm">
+        <thead className="bg-slate-50 text-xs uppercase tracking-wider text-slate-500"><tr><th className="rounded-l-lg px-4 py-3">Product</th><th className="px-4 py-3">Category</th><th className="px-4 py-3">Units sold</th><th className="px-4 py-3">Revenue</th><th className="rounded-r-lg px-4 py-3">Stock</th></tr></thead>
+        <tbody>
+          {productAnalytics.filter((product) => productCategoryFilter === "All" || String(product.category || "Uncategorized").trim() === productCategoryFilter).sort((a, b) => b.unitsSold - a.unitsSold).map((product) => {
+            const stock = Number(product.stock_quantity || 0);
+            const stockTone = stock <= 5 ? "bg-red-50 text-red-700" : stock <= 10 ? "bg-amber-50 text-amber-700" : "bg-emerald-50 text-emerald-700";
+            return <tr key={product._id || product.name} className="border-t border-slate-100"><td className="px-4 py-3 font-medium text-slate-800">{product.name || "Unnamed product"}</td><td className="px-4 py-3 text-slate-500">{product.category || "Uncategorized"}</td><td className="px-4 py-3 tabular-nums">{product.unitsSold.toLocaleString("en-IN")}</td><td className="px-4 py-3 font-semibold text-slate-800">{formatMoney(product.revenue)}</td><td className="px-4 py-3"><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${stockTone}`}>{stock} units</span></td></tr>;
+          })}
+          {productAnalytics.filter((product) => productCategoryFilter === "All" || String(product.category || "Uncategorized").trim() === productCategoryFilter).length === 0 && <tr><td colSpan={5} className="px-4 py-8 text-center text-slate-500">No products in this category.</td></tr>}
+        </tbody>
+      </table>
+    </div>
+    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500"><span>Showing {productAnalytics.filter((product) => productCategoryFilter === "All" || String(product.category || "Uncategorized").trim() === productCategoryFilter).length} products</span><button onClick={() => setActive("Inventory")} className="font-semibold text-indigo-600 hover:underline">Review inventory →</button></div>
   </div>
 </section>
         <section className="mt-6 overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm">
