@@ -656,12 +656,17 @@ const lowStockProducts = products.filter((product) => {
       }
       (order.items || []).forEach((item) => {
         const name = item.name || "Product";
-        productTotals[name] = (productTotals[name] || 0) + Number(item.subtotal ?? Number(item.price || 0) * Number(item.quantity || 0));
+        const key = String(item.product_id || name);
+        if (!productTotals[key]) productTotals[key] = { key, name, units: 0, revenue: 0, orders: 0 };
+        productTotals[key].units += Number(item.quantity || 0);
+        productTotals[key].revenue += Number(item.subtotal ?? Number(item.price || 0) * Number(item.quantity || 0));
+        productTotals[key].orders += 1;
       });
     });
-    const topProducts = Object.entries(productTotals).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    const productPerformance = Object.values(productTotals).sort((a, b) => b.revenue - a.revenue);
+    const topProducts = productPerformance.slice(0, 5);
     const maxRevenue = Math.max(...monthly.map((item) => item.revenue), 1);
-    const maxProductRevenue = Math.max(...topProducts.map((item) => item[1]), 1);
+    const maxProductRevenue = Math.max(...topProducts.map((item) => item.revenue), 1);
     return <>
       <div className="sales-summary-grid">
         <article className="analytics-card"><p>Total Sales</p><h3>{formatPrice(revenue)}</h3></article>
@@ -677,10 +682,30 @@ const lowStockProducts = products.filter((product) => {
         </div>
         <div className="sales-chart-card"><h3>Top Products by Sales</h3><p className="sales-chart-caption">Your best-performing products</p>
           {topProducts.length ? topProducts.map(([name, amount]) => <div className="top-product-row" key={name}>
-            <div className="top-product-label"><span>{name}</span><strong>{formatPrice(amount)}</strong></div>
-            <div className="top-product-track"><div className="top-product-fill" style={{ width: `${amount / maxProductRevenue * 100}%` }} /></div>
+            <div className="top-product-label"><span>{name}</span><strong>{formatPrice(amount.revenue)}</strong></div>
+            <div className="top-product-track"><div className="top-product-fill" style={{ width: `${amount.revenue / maxProductRevenue * 100}%` }} /></div>
           </div>) : <p className="empty">Product sales will appear after orders are placed.</p>}
         </div>
+      </div>
+      <div className="sales-chart-card" style={{ marginTop: "16px" }}>
+        <h3>Product Performance Details</h3>
+        <p className="sales-chart-caption">Sales breakdown for each product across your recorded orders.</p>
+        {productPerformance.length ? (
+          <div className="table-wrap">
+            <table>
+              <thead><tr><th>Product</th><th>Units Sold</th><th>Orders</th><th>Revenue</th><th>Avg. Selling Price</th></tr></thead>
+              <tbody>{productPerformance.map((product) => (
+                <tr key={product.key}>
+                  <td><strong>{product.name}</strong></td>
+                  <td>{product.units}</td>
+                  <td>{product.orders}</td>
+                  <td>{formatPrice(product.revenue)}</td>
+                  <td>{formatPrice(product.units ? product.revenue / product.units : 0)}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        ) : <p className="empty">Product performance will appear after orders are placed.</p>}
       </div>
     </>;
   })()}
