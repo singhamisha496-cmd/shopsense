@@ -2239,7 +2239,7 @@ const response = await fetch(`${API}/vendors/`, {
             <strong>{active}</strong> section selected.
             {active === "Vendors" && ` ${vendors.length} vendors registered.`}
             {active === "Products" && ` ${products.length} products listed.`}
-            {active === "Inventory" && ` ${totalStock} total units; ${lowStock} low/out-of-stock products.`}
+            {active === "Inventory" && ` ${inventoryUnits} total units; ${lowStockProductCount + outOfStockProductCount} low/out-of-stock products (10-unit threshold).`}
             {active === "Transactions" && ` ${transactions.length} transactions recorded.`}
             {active === "Analytics" && ` Revenue: ${formatMoney(summary?.total_revenue)}; units sold: ${summary?.total_units_sold || 0}.`}
           </div>
