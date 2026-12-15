@@ -90,6 +90,8 @@ const [warehouses, setWarehouses] = useState([]);
 const [warehouseLoading, setWarehouseLoading] = useState(false);
 const [selectedWarehouse, setSelectedWarehouse] = useState("");
 const [warehouseInventory, setWarehouseInventory] = useState([]);
+const [warehouseStockSearch, setWarehouseStockSearch] = useState("");
+const [warehouseStockFilter, setWarehouseStockFilter] = useState("All");
 const [warehouseSummaries, setWarehouseSummaries] = useState([]);
 const [warehouseSummaryLoading, setWarehouseSummaryLoading] = useState(false);
 const [warehouseSummaryError, setWarehouseSummaryError] = useState("");
@@ -1716,6 +1718,27 @@ const response = await fetch(`${API}/vendors/`, {
     )}
   </div>
 
+  <div className="flex flex-col gap-3 px-4 pb-4 sm:flex-row">
+    <input
+      type="search"
+      value={warehouseStockSearch}
+      onChange={(e) => setWarehouseStockSearch(e.target.value)}
+      placeholder="Search products in this warehouse…"
+      aria-label="Search warehouse products"
+      className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-400 sm:flex-1"
+    />
+    <select
+      value={warehouseStockFilter}
+      onChange={(e) => setWarehouseStockFilter(e.target.value)}
+      aria-label="Filter warehouse stock"
+      className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
+    >
+      <option value="All">All stock</option>
+      <option value="Low">Low stock (1–5)</option>
+      <option value="Out">Out of stock</option>
+      <option value="In">In stock (6+)</option>
+    </select>
+  </div>
   {warehouseInventoryLoading ? (
     <p className="p-4 text-sm text-slate-500">
       Loading inventory...
@@ -1730,7 +1753,18 @@ const response = await fetch(`${API}/vendors/`, {
         </tr>
       </thead>
       <tbody>
-        {warehouseInventory.map((item) => (
+        {warehouseInventory.filter((item) => {
+          const query = warehouseStockSearch.trim().toLowerCase();
+          const name = String(item.product_name || "").toLowerCase();
+          const matchesSearch = !query || name.includes(query);
+          const quantity = Number(item.quantity || 0);
+          const matchesFilter =
+            warehouseStockFilter === "All" ||
+            (warehouseStockFilter === "Low" && quantity > 0 && quantity <= 5) ||
+            (warehouseStockFilter === "Out" && quantity <= 0) ||
+            (warehouseStockFilter === "In" && quantity > 5);
+          return matchesSearch && matchesFilter;
+        }).map((item) => (
           <tr key={item._id} className={`border-t ${Number(item.quantity || 0) <= 5 ? "border-amber-200 bg-amber-50/70" : "border-slate-100"}`}>
             <td className="px-4 py-3 font-semibold">
               {item.product_name}
@@ -1750,6 +1784,23 @@ const response = await fetch(`${API}/vendors/`, {
           <tr>
             <td colSpan={3} className="px-4 py-5 text-center text-slate-500">
               No inventory found in this warehouse.
+            </td>
+          </tr>
+        )}
+        {selectedWarehouse && warehouseInventory.length > 0 && warehouseInventory.filter((item) => {
+          const query = warehouseStockSearch.trim().toLowerCase();
+          const matchesSearch = !query || String(item.product_name || "").toLowerCase().includes(query);
+          const quantity = Number(item.quantity || 0);
+          const matchesFilter =
+            warehouseStockFilter === "All" ||
+            (warehouseStockFilter === "Low" && quantity > 0 && quantity <= 5) ||
+            (warehouseStockFilter === "Out" && quantity <= 0) ||
+            (warehouseStockFilter === "In" && quantity > 5);
+          return matchesSearch && matchesFilter;
+        }).length === 0 && (
+          <tr>
+            <td colSpan={3} className="px-4 py-5 text-center text-slate-500">
+              No products match this search or stock filter.
             </td>
           </tr>
         )}
