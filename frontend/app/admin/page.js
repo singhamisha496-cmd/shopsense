@@ -533,6 +533,14 @@ const revenueDifference = last7DaysRevenue - last30DaysRevenue;
     return groups;
   }, {})).filter((vendor) => vendor.revenue > 0).sort((a, b) => b.revenue - a.revenue).slice(0, 7);
 
+  const filteredAdminProducts = products.filter((product) => {
+    const query = productSearch.trim().toLowerCase();
+    const matchesSearch = !query || [product.name, product.category, product.description, getVendorName(product.vendor_id)].filter(Boolean).some((value) => String(value).toLowerCase().includes(query));
+    const stock = Number(product.stock_quantity || 0);
+    const matchesStock = productStockFilter === "All" || (productStockFilter === "Low stock" && stock > 0 && stock <= 5) || (productStockFilter === "Out of stock" && stock <= 0) || (productStockFilter === "Healthy" && stock > 5);
+    return matchesSearch && matchesStock;
+  });
+
   const vendorPerformance = vendors.map((vendor) => {
     const vendorTransactions = transactions.filter((transaction) => String(transaction.vendor_id) === String(vendor._id));
     const vendorProducts = products.filter((product) => String(product.vendor_id) === String(vendor._id));
@@ -815,6 +823,8 @@ const [productVendor, setProductVendor] = useState("");
 const [productStock, setProductStock] = useState("");
 const [productMessage, setProductMessage] = useState("");
 const [productSaving, setProductSaving] = useState(false);
+const [productSearch, setProductSearch] = useState("");
+const [productStockFilter, setProductStockFilter] = useState("All");
 
 const addProduct = async (event) => {
   event.preventDefault();
@@ -1325,6 +1335,17 @@ const response = await fetch(`${API}/vendors/`, {
       </form>
     )}
 
+    <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-[1fr_190px]">
+      <input value={productSearch} onChange={(e) => setProductSearch(e.target.value)} placeholder="Search by product, category or vendor..." className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100" />
+      <select value={productStockFilter} onChange={(e) => setProductStockFilter(e.target.value)} className="rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm">
+        <option>All</option><option>Healthy</option><option>Low stock</option><option>Out of stock</option>
+      </select>
+    </div>
+    <div className="mb-3 flex flex-wrap gap-2 text-xs">
+      <span className="rounded-full bg-slate-100 px-3 py-1.5 font-semibold text-slate-600">{products.length} total products</span>
+      <span className="rounded-full bg-amber-50 px-3 py-1.5 font-semibold text-amber-700">{products.filter((p) => Number(p.stock_quantity || 0) > 0 && Number(p.stock_quantity || 0) <= 5).length} low stock</span>
+      <span className="rounded-full bg-red-50 px-3 py-1.5 font-semibold text-red-700">{products.filter((p) => Number(p.stock_quantity || 0) <= 0).length} out of stock</span>
+    </div>
     <div className="overflow-x-auto">
       <table className="w-full min-w-[650px] text-left text-sm">
         <thead className="bg-slate-50 text-xs uppercase text-slate-500">
@@ -1336,7 +1357,7 @@ const response = await fetch(`${API}/vendors/`, {
           </tr>
         </thead>
         <tbody>
-          {products.map((product) => (
+          {filteredAdminProducts.map((product) => (
             <tr key={product._id} className="border-t border-slate-100">
               <td className="px-4 py-4">
                 <p className="font-semibold text-slate-800">
@@ -1350,13 +1371,13 @@ const response = await fetch(`${API}/vendors/`, {
               <td className="px-4 py-4 font-semibold">
                 {formatMoney(product.price)}
               </td>
-              <td className="px-4 py-4">{product.stock_quantity ?? 0}</td>
+              <td className="px-4 py-4"><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${Number(product.stock_quantity || 0) <= 0 ? "bg-red-50 text-red-700" : Number(product.stock_quantity || 0) <= 5 ? "bg-amber-50 text-amber-700" : "bg-emerald-50 text-emerald-700"}`}>{product.stock_quantity ?? 0} units · {Number(product.stock_quantity || 0) <= 0 ? "Out of stock" : Number(product.stock_quantity || 0) <= 5 ? "Low stock" : "In stock"}</span></td>
             </tr>
           ))}
-          {!loading && products.length === 0 && (
+          {!loading && filteredAdminProducts.length === 0 && (
             <tr>
               <td colSpan={4} className="px-4 py-8 text-center text-slate-500">
-                No products found.
+                No products match your search or stock filter.
               </td>
             </tr>
           )}
