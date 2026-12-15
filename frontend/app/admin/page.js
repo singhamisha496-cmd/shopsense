@@ -65,6 +65,7 @@ const [turnoverPeriod, setTurnoverPeriod] = useState("");
 
   const [loading, setLoading] = useState(true);
   const [apiError, setApiError] = useState("");
+  const [refreshing, setRefreshing] = useState(false);
 
 const [stockMovements, setStockMovements] = useState([]);
 const [warehouses, setWarehouses] = useState([]);
@@ -351,6 +352,16 @@ useEffect(() => {
       tone: "#FEF3C7",
       ink: "#B45309",
       description: `${totalStock.toLocaleString("en-IN")} units in stock`,
+    },
+    {
+      label: "Low Stock Alerts",
+      value: loading && inventory.length === 0
+        ? "Loading..."
+        : lowStock.toLocaleString("en-IN"),
+      icon: "!",
+      tone: "#FEE2E2",
+      ink: "#B91C1C",
+      description: "Products needing attention",
     },
   ];
 
@@ -835,6 +846,20 @@ const response = await fetch(`${API}/vendors/`, {
   }
 };
 
+  const refreshAdminWorkspace = async () => {
+    setRefreshing(true);
+    try {
+      await Promise.all([
+        loadDashboard(),
+        loadStockMovements(),
+        loadTransferHistory(),
+        loadWarehouses(),
+      ]);
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[#F6F7FB] text-slate-800 md:flex">
       <aside className="flex w-full flex-col bg-[#151B32] text-white md:fixed md:inset-y-0 md:w-[245px]">
@@ -890,7 +915,7 @@ const response = await fetch(`${API}/vendors/`, {
         <div className="mt-auto hidden p-4 md:block">
           <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
             <div className="mb-3 flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-emerald-400" />
+              <span className={`h-2 w-2 rounded-full ${apiError ? "bg-red-400" : "bg-emerald-400"}`} />
               <span className="text-xs font-medium text-slate-300">
                 {apiError ? "Connection issue" : "ShopSense API"}
               </span>
@@ -918,7 +943,7 @@ const response = await fetch(`${API}/vendors/`, {
               Workspace / {active}
             </p>
             <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
-              {active === "Dashboard" ? "Good morning, Admin 👋" : active}
+              {active === "Dashboard" ? "Admin Dashboard" : active}
             </h2>
             <p className="mt-2 text-sm text-slate-500">
               Your marketplace performance, powered by live data.
@@ -926,11 +951,11 @@ const response = await fetch(`${API}/vendors/`, {
           </div>
           <div className="flex items-center gap-3">
             <button
-              onClick={loadDashboard}
-              disabled={loading}
-              className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium shadow-sm transition hover:bg-slate-50 disabled:opacity-60"
+              onClick={refreshAdminWorkspace}
+              disabled={refreshing || loading}
+              className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold shadow-sm transition hover:border-indigo-200 hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {loading ? "Loading..." : "↻ Refresh"}
+              {refreshing || loading ? "Refreshing..." : "↻ Refresh data"}
             </button>
             <div className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-100 font-bold text-indigo-700">
               AS
