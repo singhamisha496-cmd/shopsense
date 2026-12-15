@@ -121,6 +121,49 @@ def create_order(
     }
 
 
+@router.get("/vendor")
+def get_vendor_orders(
+    current_user: dict = Depends(require_roles("vendor"))
+):
+    user_id = str(current_user.get("id") or "")
+    vendor = db.vendors.find_one({"user_id": user_id})
+    if not vendor and ObjectId.is_valid(user_id):
+        vendor = db.vendors.find_one({"user_id": ObjectId(user_id)})
+    if not vendor:
+        raise HTTPException(status_code=404, detail="No vendor profile is linked to this account.")
+
+    vendor_id_values = [str(vendor["_id"]), vendor["_id"]]
+    products = list(db.products.find(
+        {"vendor_id": {"$in": vendor_id_values}},
+        {"_id": 1}
+    ))
+    product_ids = {str(product["_id"]) for product in products}
+
+    orders = list(db.orders.find().sort("created_at", -1).limit(500))
+    vendor_orders = []
+    for order in orders:
+        vendor_items = [
+            item for item in (order.get("items") or [])
+            if str(item.get("product_id", "")) in product_ids
+        ]
+        if not vendor_items:
+            continue
+        vendor_total = round(sum(
+            float(item.get("subtotal", float(item.get("price", 0)) * int(item.get("quantity", 0))))
+            for item in vendor_items
+        ), 2)
+        created_at = order.get("created_at")
+        vendor_orders.append({
+            "order_id": str(order["_id"]),
+            "created_at": created_at.isoformat() if isinstance(created_at, datetime) else None,
+            "status": order.get("status", "unknown"),
+            "items": vendor_items,
+            "vendor_total": vendor_total
+        })
+
+    return {"total_orders": len(vendor_orders), "orders": vendor_orders}
+
+
 @router.get("/")
 def get_my_orders(
     current_user: dict = Depends(require_roles("customer"))
