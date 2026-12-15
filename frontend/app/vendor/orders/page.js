@@ -8,6 +8,8 @@ export default function VendorOrdersPage() {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [orderSearch, setOrderSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("All");
 
   async function loadOrders() {
     setLoading(true);
@@ -33,6 +35,13 @@ export default function VendorOrdersPage() {
   const totalRevenue = orders.reduce((sum, order) => sum + Number(order.vendor_total || 0), 0);
   const totalUnits = orders.reduce((sum, order) => sum + (order.items || []).reduce((n, item) => n + Number(item.quantity || 0), 0), 0);
   const money = (value) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(Number(value || 0));
+  const availableStatuses = [...new Set(orders.map((order) => String(order.status || "unknown").toLowerCase()))].sort();
+  const filteredOrders = orders.filter((order) => {
+    const query = orderSearch.trim().toLowerCase();
+    const searchable = [order.order_id, order.status, ...(order.items || []).map((item) => item.name)].filter(Boolean).join(" ").toLowerCase();
+    return (!query || searchable.includes(query)) &&
+      (statusFilter === "All" || String(order.status || "unknown").toLowerCase() === statusFilter);
+  });
 
   return (
     <main className="orders-page">
@@ -60,12 +69,20 @@ export default function VendorOrdersPage() {
         <section className="panel">
           <div className="panel-title">
             <div><p className="eyebrow">RECENT ACTIVITY</p><h2>My Order History</h2></div>
-            <span className="count">{orders.length} orders</span>
+            <span className="count">{filteredOrders.length} of {orders.length} orders</span>
+          </div>
+          <div className="order-filters">
+            <input type="search" value={orderSearch} onChange={(event) => setOrderSearch(event.target.value)} placeholder="Search order ID or product..." aria-label="Search orders" />
+            <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} aria-label="Filter orders by status">
+              <option value="All">All statuses</option>
+              {availableStatuses.map((status) => <option key={status} value={status}>{status.charAt(0).toUpperCase() + status.slice(1)}</option>)}
+            </select>
+            {(orderSearch || statusFilter !== "All") && <button className="clear-filters" type="button" onClick={() => { setOrderSearch(""); setStatusFilter("All"); }}>Clear filters</button>}
           </div>
           {loading ? <p className="empty">Loading orders...</p> :
             orders.length === 0 ? <div className="empty"><strong>No customer orders found</strong><p>Orders containing your products will appear here after customers place them.</p></div> :
             <div className="orders-list">
-              {orders.map((order) => (
+              {filteredOrders.map((order) => (
                 <article className="order-card" key={order.order_id}>
                   <div className="order-head">
                     <div><span className="muted">ORDER ID</span><strong className="order-id">{order.order_id}</strong><span className="date">{order.created_at ? new Date(order.created_at).toLocaleString() : "Date unavailable"}</span></div>
@@ -82,6 +99,7 @@ export default function VendorOrdersPage() {
                   <div className="order-total"><span>Your product total in this order</span><strong>{money(order.vendor_total)}</strong></div>
                 </article>
               ))}
+              {filteredOrders.length === 0 && orders.length > 0 && <div className="empty">No orders match your search or selected status.</div>}
             </div>
           }
         </section>
@@ -106,6 +124,11 @@ export default function VendorOrdersPage() {
         .panel-title { display:flex; justify-content:space-between; align-items:center; gap:12px; padding-bottom:16px; margin-bottom:18px; border-bottom:1px solid #eef0f5; }
         h2 { margin:0; font-size:21px; }
         .count { padding:7px 10px; border-radius:20px; background:#f0edff; color:#5b49c5; font-size:12px; font-weight:700; }
+        .order-filters { display:flex; gap:10px; flex-wrap:wrap; margin:0 0 18px; }
+        .order-filters input,.order-filters select { min-height:42px; padding:10px 12px; border:1px solid #dfe2ec; border-radius:9px; background:#fff; color:#30364c; font:inherit; font-size:13px; }
+        .order-filters input { flex:1 1 260px; }
+        .order-filters select { min-width:160px; }
+        .order-filters .clear-filters { padding:10px 13px; border:0; border-radius:9px; background:#eeeaff; color:#5b49c5; font-weight:700; cursor:pointer; }
         .orders-list { display:grid; gap:15px; }
         .order-card { padding:18px; border:1px solid #eceef4; border-radius:13px; background:#fff; }
         .order-head { display:flex; justify-content:space-between; gap:12px; align-items:flex-start; padding-bottom:14px; border-bottom:1px solid #f0f1f5; }
