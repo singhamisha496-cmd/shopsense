@@ -990,6 +990,7 @@ const lowStockProducts = products.filter((product) => {
             </p>
           </div>
         ) : (
+          <>
           <div className="mb-4 flex flex-col gap-3 sm:flex-row">
             <input
               type="search"
@@ -1109,6 +1110,7 @@ const lowStockProducts = products.filter((product) => {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </section>
 
