@@ -2158,6 +2158,31 @@ const response = await fetch(`${API}/vendors/`, {
           })}
         </section>
 
+        <section className="mt-6 rounded-2xl border border-slate-100 bg-white p-5 shadow-sm sm:p-6">
+          <div className="mb-4">
+            <h3 className="text-lg font-bold text-slate-900">Quick Actions</h3>
+            <p className="mt-1 text-sm text-slate-500">Jump straight to common admin tasks.</p>
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <button type="button" onClick={() => { setActive("Products"); setShowProductForm(true); }} className="flex items-center gap-3 rounded-xl border border-slate-200 p-4 text-left transition hover:border-indigo-300 hover:bg-indigo-50 focus:outline-none focus:ring-2 focus:ring-indigo-400">
+              <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-indigo-100 text-xl text-indigo-700">＋</span>
+              <span><span className="block text-sm font-semibold text-slate-800">Add Product</span><span className="mt-1 block text-xs text-slate-500">List a new product</span></span>
+            </button>
+            <button type="button" onClick={() => { setActive("Vendors"); setShowVendorForm(true); }} className="flex items-center gap-3 rounded-xl border border-slate-200 p-4 text-left transition hover:border-violet-300 hover:bg-violet-50 focus:outline-none focus:ring-2 focus:ring-violet-400">
+              <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-violet-100 text-xl text-violet-700">♙</span>
+              <span><span className="block text-sm font-semibold text-slate-800">Add Vendor</span><span className="mt-1 block text-xs text-slate-500">Register a vendor</span></span>
+            </button>
+            <button type="button" onClick={() => setActive("Inventory")} className="flex items-center gap-3 rounded-xl border border-slate-200 p-4 text-left transition hover:border-emerald-300 hover:bg-emerald-50 focus:outline-none focus:ring-2 focus:ring-emerald-400">
+              <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-100 text-xl text-emerald-700">▤</span>
+              <span><span className="block text-sm font-semibold text-slate-800">Manage Inventory</span><span className="mt-1 block text-xs text-slate-500">Review and update stock</span></span>
+            </button>
+            <button type="button" onClick={() => setActive("Transactions")} className="flex items-center gap-3 rounded-xl border border-slate-200 p-4 text-left transition hover:border-amber-300 hover:bg-amber-50 focus:outline-none focus:ring-2 focus:ring-amber-400">
+              <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-amber-100 text-xl text-amber-700">↔</span>
+              <span><span className="block text-sm font-semibold text-slate-800">View Transactions</span><span className="mt-1 block text-xs text-slate-500">Open transaction ledger</span></span>
+            </button>
+          </div>
+        </section>
+
         <section className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-3">
           <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm sm:p-6 xl:col-span-2">
             <div className="flex flex-wrap items-center justify-between gap-3">
