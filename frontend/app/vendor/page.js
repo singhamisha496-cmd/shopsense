@@ -24,6 +24,9 @@ const [forecastError, setForecastError] = useState("");
 const [forecastProductId, setForecastProductId] = useState("");
 const [recommendationsLoading, setRecommendationsLoading] = useState(false);
 const [recommendationsError, setRecommendationsError] = useState("");
+const [salesOrders, setSalesOrders] = useState([]);
+const [salesLoading, setSalesLoading] = useState(true);
+const [salesError, setSalesError] = useState("");
 
 
   useEffect(() => {
@@ -56,6 +59,29 @@ const [recommendationsError, setRecommendationsError] = useState("");
 useEffect(() => {
   loadRecommendations();
 }, []);
+
+useEffect(() => {
+  loadSalesAnalytics();
+}, []);
+
+async function loadSalesAnalytics() {
+  setSalesLoading(true);
+  setSalesError("");
+  try {
+    const token = localStorage.getItem("shopsense_token");
+    if (!token) throw new Error("Please log in to view sales analytics.");
+    const response = await fetch(`${API}/orders/vendor`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Could not load sales analytics.");
+    setSalesOrders(Array.isArray(result.orders) ? result.orders : []);
+  } catch (error) {
+    setSalesError(error.message || "Could not load sales analytics.");
+  } finally {
+    setSalesLoading(false);
+  }
+}
 
   async function handleDeleteProduct(productId) {
     const confirmed = window.confirm(
@@ -294,6 +320,7 @@ function handleRefresh() {
   if (token && user) {
     loadProducts(token, user);
     loadRecommendations();
+    loadSalesAnalytics();
   } else {
     setMessage("Please log in again to continue.");
   }
@@ -586,6 +613,59 @@ const lowStockProducts = products.filter((product) => {
   )}
 </section>
       </section>
+
+<section className="products-panel sales-analytics-panel">
+  <div className="panel-heading">
+    <div><p className="eyebrow">BUSINESS PERFORMANCE</p><h2>Sales Analytics</h2><p>Revenue and product performance from orders containing your products.</p></div>
+    <button className="refresh" onClick={loadSalesAnalytics} disabled={salesLoading}>{salesLoading ? "Loading..." : "↻ Refresh Sales"}</button>
+  </div>
+  {salesError ? <div className="message" role="alert">{salesError}</div> : salesLoading ? <p className="empty">Loading sales data...</p> : (() => {
+    const revenue = salesOrders.reduce((sum, order) => sum + Number(order.vendor_total || 0), 0);
+    const units = salesOrders.reduce((sum, order) => sum + (order.items || []).reduce((n, item) => n + Number(item.quantity || 0), 0), 0);
+    const monthly = Array.from({ length: 6 }, (_, index) => {
+      const date = new Date(); date.setDate(1); date.setMonth(date.getMonth() - (5 - index));
+      return { key: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`, label: date.toLocaleDateString("en-IN", { month: "short" }), revenue: 0 };
+    });
+    const productTotals = {};
+    salesOrders.forEach((order) => {
+      const date = new Date(order.created_at);
+      if (!Number.isNaN(date.getTime())) {
+        const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+        const month = monthly.find((item) => item.key === key);
+        if (month) month.revenue += Number(order.vendor_total || 0);
+      }
+      (order.items || []).forEach((item) => {
+        const name = item.name || "Product";
+        productTotals[name] = (productTotals[name] || 0) + Number(item.subtotal ?? Number(item.price || 0) * Number(item.quantity || 0));
+      });
+    });
+    const topProducts = Object.entries(productTotals).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    const maxRevenue = Math.max(...monthly.map((item) => item.revenue), 1);
+    const maxProductRevenue = Math.max(...topProducts.map((item) => item[1]), 1);
+    return <>
+      <div className="sales-summary-grid">
+        <article className="analytics-card"><p>Total Sales</p><h3>{formatPrice(revenue)}</h3></article>
+        <article className="analytics-card"><p>Orders</p><h3>{salesOrders.length}</h3></article>
+        <article className="analytics-card"><p>Units Sold</p><h3>{units}</h3></article>
+      </div>
+      <div className="sales-chart-grid">
+        <div className="sales-chart-card"><h3>Monthly Revenue</h3><p className="sales-chart-caption">Last 6 months · based on order date</p>
+          <div className="sales-bars">{monthly.map((item) => <div className="sales-bar-column" key={item.key}>
+            <strong>{item.revenue ? formatPrice(item.revenue) : "—"}</strong>
+            <div className="sales-bar-track"><div className="sales-bar" style={{ height: `${Math.max(item.revenue ? 5 : 0, item.revenue / maxRevenue * 100)}%` }} /></div><span>{item.label}</span>
+          </div>)}</div>
+        </div>
+        <div className="sales-chart-card"><h3>Top Products by Sales</h3><p className="sales-chart-caption">Your best-performing products</p>
+          {topProducts.length ? topProducts.map(([name, amount]) => <div className="top-product-row" key={name}>
+            <div className="top-product-label"><span>{name}</span><strong>{formatPrice(amount)}</strong></div>
+            <div className="top-product-track"><div className="top-product-fill" style={{ width: `${amount / maxProductRevenue * 100}%` }} /></div>
+          </div>) : <p className="empty">Product sales will appear after orders are placed.</p>}
+        </div>
+      </div>
+    </>;
+  })()}
+</section>
+
 {!loading && lowStockProducts.length > 0 && (
   <section className="products-panel">
     <div className="panel-heading">
@@ -1204,6 +1284,24 @@ const lowStockProducts = products.filter((product) => {
         .analytics-card p, .metric-card p { margin: 0 0 8px; color: #777b8d; font-size: 12px; }
         .analytics-card h3, .metric-card h3 { margin: 0; color: #5b4bc4; font-size: 24px; }
         .metric-card { flex: 1 1 180px; }
+        .sales-summary-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; margin:16px 0 20px; }
+        .sales-chart-grid { display:grid; grid-template-columns:1.2fr 1fr; gap:16px; }
+        .sales-chart-card { min-width:0; padding:20px; border:1px solid #eceaf7; border-radius:14px; background:#fff; }
+        .sales-chart-card h3 { margin:0; font-size:16px; }
+        .sales-chart-caption { margin:6px 0 18px; color:#85899a; font-size:11px; }
+        .sales-bars { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:9px; height:210px; align-items:end; }
+        .sales-bar-column { display:flex; min-width:0; height:100%; flex-direction:column; align-items:center; justify-content:flex-end; gap:8px; }
+        .sales-bar-column > strong { max-width:100%; color:#737b90; font-size:9px; overflow-wrap:anywhere; text-align:center; }
+        .sales-bar-track { display:flex; width:100%; height:145px; align-items:flex-end; overflow:hidden; border-radius:7px 7px 3px 3px; background:#f1effb; }
+        .sales-bar { width:100%; min-height:0; border-radius:7px 7px 3px 3px; background:linear-gradient(180deg,#9b8cf0,#6653d2); transition:height .25s ease; }
+        .sales-bar-column > span { color:#737b90; font-size:11px; }
+        .top-product-row { margin:0 0 15px; }
+        .top-product-label { display:flex; justify-content:space-between; gap:10px; margin-bottom:7px; font-size:11px; }
+        .top-product-label span { min-width:0; overflow-wrap:anywhere; color:#535a70; }
+        .top-product-label strong { flex-shrink:0; color:#5b4bc4; }
+        .top-product-track { height:9px; overflow:hidden; border-radius:20px; background:#f0eff7; }
+        .top-product-fill { height:100%; border-radius:20px; background:linear-gradient(90deg,#7664e8,#b6aaff); }
+
 
         select {
           background: #fff;
@@ -1303,6 +1401,10 @@ const lowStockProducts = products.filter((product) => {
           .stats > .products-panel { margin: 0; }
           .panel-heading { align-items: flex-start; flex-direction: column; }
           .analytics-grid { grid-template-columns: 1fr; }
+          .sales-summary-grid { grid-template-columns:1fr; }
+          .sales-chart-grid { grid-template-columns:1fr; }
+          .sales-bars { gap:5px; }
+          .sales-bar-column > strong { font-size:8px; }
           .message { margin-left: 4%; margin-right: 4%; }
         }
       `}</style>
