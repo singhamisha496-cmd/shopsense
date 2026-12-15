@@ -14,6 +14,9 @@ export default function InventoryPage() {
 const [recommendations, setRecommendations] = useState([]);
 const [recommendationsLoading, setRecommendationsLoading] = useState(true);
 const [recommendationsError, setRecommendationsError] = useState("");
+const [movements, setMovements] = useState([]);
+const [movementsLoading, setMovementsLoading] = useState(true);
+const [movementsError, setMovementsError] = useState("");
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -51,6 +54,27 @@ const [recommendationsError, setRecommendationsError] = useState("");
 
   loadRecommendations();
 }, []);
+
+  async function loadMovements() {
+    setMovementsLoading(true);
+    setMovementsError("");
+    try {
+      const token = localStorage.getItem("shopsense_token");
+      if (!token) throw new Error("Please log in again to view stock history.");
+      const response = await fetch(`${API}/inventory/movements`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.detail || "Failed to load stock history.");
+      setMovements(result.movements || []);
+    } catch (error) {
+      setMovementsError(error.message || "Failed to load stock history.");
+    } finally {
+      setMovementsLoading(false);
+    }
+  }
+
+  useEffect(() => { loadMovements(); }, []);
 
   async function handleAdjustStock(event) {
     event.preventDefault();
@@ -102,6 +126,7 @@ const [recommendationsError, setRecommendationsError] = useState("");
         );
       }
 setMessage("Stock adjustment successful!");
+await loadMovements();
 
 const recommendationResponse = await fetch(
   `${API}/inventory/reorder-recommendations`,
@@ -268,6 +293,40 @@ async function refreshRecommendations() {
             <button className="update-button" type="submit" disabled={loading}>{loading ? "Updating..." : "Update Stock"}</button>
           </form>
         </section>
+
+        <section className="adjust-panel history-panel">
+          <div className="section-heading adjust-title">
+            <div>
+              <p className="eyebrow">AUDIT TRAIL</p>
+              <h2>Stock Movement History</h2>
+              <p className="section-description">Latest 100 stock changes recorded for your products.</p>
+            </div>
+            <button className="refresh-button" type="button" onClick={loadMovements} disabled={movementsLoading}>
+              {movementsLoading ? "Loading..." : "↻ Refresh History"}
+            </button>
+          </div>
+          {movementsError && <p className="error-message">{movementsError}</p>}
+          {movementsLoading ? <p className="state-message">Loading stock history...</p> :
+            movements.length === 0 ? <div className="empty-state"><strong>No stock movements yet</strong><p>Stock adjustments will appear here after they are recorded.</p></div> :
+            <div className="history-table-wrap">
+              <table className="history-table">
+                <thead><tr><th>Date & Time</th><th>Product</th><th>Action</th><th>Quantity</th><th>Previous Stock</th><th>New Stock</th></tr></thead>
+                <tbody>
+                  {movements.map((movement) => (
+                    <tr key={movement._id}>
+                      <td>{movement.created_at ? new Date(movement.created_at).toLocaleString() : "—"}</td>
+                      <td><strong>{movement.product_name || "Unknown Product"}</strong></td>
+                      <td><span className={`movement-badge ${movement.action === "restock" ? "movement-in" : "movement-out"}`}>{movement.action === "restock" ? "Restock" : "Sale / Reduction"}</span></td>
+                      <td>{movement.action === "restock" ? "+" : "−"}{movement.quantity}</td>
+                      <td>{movement.previous_stock}</td>
+                      <td><strong>{movement.new_stock}</strong></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          }
+        </section>
       </div>
 
       <style jsx>{`
@@ -318,6 +377,15 @@ async function refreshRecommendations() {
         .form-field input,.form-field select { box-sizing:border-box; width:100%; height:43px; padding:0 12px; border:1px solid #dfe2eb; border-radius:9px; background:#fff; color:#292e43; font:inherit; font-size:13px; }
         .form-field input:focus,.form-field select:focus { outline:3px solid rgba(112,88,220,.13); border-color:#7058dc; }
         .update-button { height:43px; white-space:nowrap; }
+        .history-panel { margin-top:24px; }
+        .history-table-wrap { width:100%; overflow-x:auto; border:1px solid #eef0f5; border-radius:12px; }
+        .history-table { width:100%; min-width:720px; border-collapse:collapse; text-align:left; }
+        .history-table th,.history-table td { padding:13px 12px; border-bottom:1px solid #eef0f5; font-size:12px; white-space:nowrap; }
+        .history-table th { color:#6f7285; background:#fafaff; font-size:10px; text-transform:uppercase; letter-spacing:.5px; }
+        .history-table tr:last-child td { border-bottom:0; }
+        .movement-badge { display:inline-block; padding:6px 9px; border-radius:7px; font-size:11px; font-weight:800; }
+        .movement-in { background:#e9f5ed; color:#287447; }
+        .movement-out { background:#fff0e8; color:#a95012; }
         .success-message,.error-message { padding:13px 15px; margin:0 0 20px; border-radius:10px; font-size:13px; }
         .success-message { background:#eaf7ef; color:#247344; }
         .error-message { background:#fff0f0; color:#bd3434; }
