@@ -27,6 +27,8 @@ const [recommendationsError, setRecommendationsError] = useState("");
 const [salesOrders, setSalesOrders] = useState([]);
 const [salesLoading, setSalesLoading] = useState(true);
 const [salesError, setSalesError] = useState("");
+const [productSearch, setProductSearch] = useState("");
+const [productStockFilter, setProductStockFilter] = useState("All");
 
 
   useEffect(() => {
@@ -331,6 +333,24 @@ function handleRefresh() {
     localStorage.removeItem("shopsense_user");
     window.location.href = "/login";
   }
+
+  const filteredProducts = products.filter((product) => {
+    const search = productSearch.trim().toLowerCase();
+    const searchableText = [
+      product.name,
+      product.title,
+      product.category,
+      product.description,
+    ].filter(Boolean).join(" ").toLowerCase();
+    const stock = Number(product.stock_quantity ?? product.stock ?? 0);
+    const matchesSearch = !search || searchableText.includes(search);
+    const matchesStock =
+      productStockFilter === "All" ||
+      (productStockFilter === "Low" && stock > 0 && stock <= 5) ||
+      (productStockFilter === "Out" && stock === 0) ||
+      (productStockFilter === "In" && stock > 5);
+    return matchesSearch && matchesStock;
+  });
 
   const totalProducts = products.length;
 
@@ -970,6 +990,27 @@ const lowStockProducts = products.filter((product) => {
             </p>
           </div>
         ) : (
+          <div className="mb-4 flex flex-col gap-3 sm:flex-row">
+            <input
+              type="search"
+              value={productSearch}
+              onChange={(event) => setProductSearch(event.target.value)}
+              placeholder="Search by product, category or description..."
+              aria-label="Search vendor products"
+              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-400 sm:flex-1"
+            />
+            <select
+              value={productStockFilter}
+              onChange={(event) => setProductStockFilter(event.target.value)}
+              aria-label="Filter products by stock"
+              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-400 sm:w-48"
+            >
+              <option value="All">All stock levels</option>
+              <option value="Low">Low stock (1–5)</option>
+              <option value="Out">Out of stock</option>
+              <option value="In">In stock (&gt;5)</option>
+            </select>
+          </div>
           <div className="table-wrap">
             <table>
               <thead>
@@ -984,7 +1025,7 @@ const lowStockProducts = products.filter((product) => {
               </thead>
 
               <tbody>
-                {products.map((product) => {
+                {filteredProducts.map((product) => {
                   const stock = Number(
                     product.stock_quantity ?? product.stock ?? 0
                   );
@@ -1058,6 +1099,13 @@ const lowStockProducts = products.filter((product) => {
 
                   );
                 })}
+                {filteredProducts.length === 0 && (
+                  <tr>
+                    <td colSpan={6} className="empty">
+                      No products match your search or stock filter.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
