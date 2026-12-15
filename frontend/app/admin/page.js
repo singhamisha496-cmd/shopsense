@@ -2113,31 +2113,49 @@ const response = await fetch(`${API}/vendors/`, {
         {active === "Dashboard" && (
           <>
         <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {stats.map((stat) => (
-            <div
-              key={stat.label}
-              className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:shadow-md"
-            >
-              <div className="flex items-start justify-between">
-                <p className="text-sm font-medium text-slate-500">
-                  {stat.label}
-                </p>
-                <div
-                  className="flex h-11 w-11 items-center justify-center rounded-xl text-xl font-bold"
-                  style={{ background: stat.tone, color: stat.ink }}
-                >
-                  {stat.icon}
+          {stats.map((stat) => {
+            const destination = {
+              "Total Revenue": "Analytics",
+              "Total Orders": "Transactions",
+              "Active Vendors": "Vendors",
+              "Total Products": "Products",
+              "Low Stock Alerts": "Inventory",
+            }[stat.label] || "Dashboard";
+
+            return (
+              <button
+                key={stat.label}
+                type="button"
+                onClick={() => setActive(destination)}
+                aria-label={`Open ${destination} section`}
+                className="w-full rounded-2xl border border-slate-100 bg-white p-5 text-left shadow-sm transition hover:-translate-y-1 hover:border-indigo-200 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:ring-offset-2"
+              >
+                <div className="flex items-start justify-between">
+                  <p className="text-sm font-medium text-slate-500">
+                    {stat.label}
+                  </p>
+                  <div
+                    className="flex h-11 w-11 items-center justify-center rounded-xl text-xl font-bold"
+                    style={{ background: stat.tone, color: stat.ink }}
+                  >
+                    {stat.icon}
+                  </div>
                 </div>
-              </div>
-              <h3 className="mt-4 break-words text-2xl font-bold tracking-tight text-slate-900">
-                {stat.value}
-              </h3>
-              <p className="mt-3 text-xs text-slate-500">{stat.description}</p>
-              <span className="mt-2 inline-block rounded-md bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-700">
-                Live data
-              </span>
-            </div>
-          ))}
+                <h3 className="mt-4 break-words text-2xl font-bold tracking-tight text-slate-900">
+                  {stat.value}
+                </h3>
+                <p className="mt-3 text-xs text-slate-500">{stat.description}</p>
+                <div className="mt-3 flex items-center justify-between">
+                  <span className="rounded-md bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-700">
+                    Live data
+                  </span>
+                  <span className="text-xs font-semibold text-indigo-600">
+                    Open section →
+                  </span>
+                </div>
+              </button>
+            );
+          })}
         </section>
 
         <section className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-3">
