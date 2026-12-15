@@ -1693,6 +1693,11 @@ const response = await fetch(`${API}/vendors/`, {
     >
       {warehouseSaving ? "Saving..." : "Create Warehouse"}
     </button>
+    {warehouseMessage && (
+      <p className="text-sm sm:col-span-2">{warehouseMessage}</p>
+    )}
+  </form>
+)}
     {/* Stock Transfer History */}
 <div className="mb-6 overflow-x-auto rounded-xl border border-slate-100 bg-white">
   <div className="flex items-center justify-between p-4">
@@ -1766,11 +1771,7 @@ const response = await fetch(`${API}/vendors/`, {
   )}
 </div>
 
-    {warehouseMessage && (
-      <p className="text-sm sm:col-span-2">{warehouseMessage}</p>
-    )}
-  </form>
-)}
+
     {warehouseError && (
       <p className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
         {warehouseError}
