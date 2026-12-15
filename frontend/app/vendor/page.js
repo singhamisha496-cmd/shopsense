@@ -1099,7 +1099,7 @@ const lowStockProducts = products.filter((product) => {
           letter-spacing: -1px;
         }
         .brand span { color: #7664e8; }
-        .top-actions { display: flex; align-items: center; gap: 16px; }
+        .top-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px; min-width: 0; }
         .workspace-link {
           display: inline-block;
           padding: 9px 13px;
@@ -1394,7 +1394,7 @@ const lowStockProducts = products.filter((product) => {
         }
         @media (max-width: 560px) {
           .topbar, .welcome { align-items: flex-start; flex-direction: column; }
-          .top-actions { width: 100%; justify-content: space-between; }
+          .top-actions { width: 100%; justify-content: flex-start; gap: 8px; }
           .welcome { margin: 18px 4% 20px; padding: 23px 20px; }
           .stats { padding: 0 4% 20px; grid-template-columns: 1fr; }
           .products-panel { margin: 0 4% 20px; padding: 17px; }
