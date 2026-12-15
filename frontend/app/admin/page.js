@@ -1,51 +1,3 @@
-
-
-  const recentActivity = [
-    ...transactions.map((item) => ({
-      id: `transaction-${item._id}`,
-      type: "transaction",
-      title: "New transaction recorded",
-      detail: `${getProductName(item)} · ${formatMoney(item.total_amount)}`,
-      date: item.created_at,
-      action: "Transactions",
-      icon: "↔",
-      tone: "bg-indigo-100 text-indigo-700",
-    })),
-    ...stockMovements.map((item) => ({
-      id: `movement-${item._id}`,
-      type: "movement",
-      title: item.action === "restock" ? "Inventory restocked" : "Stock updated",
-      detail: `${item.product_name || "Product"} · ${item.quantity || 0} units · ${item.previous_stock ?? "—"} → ${item.new_stock ?? "—"}`,
-      date: item.created_at,
-      action: "Inventory",
-      icon: "▤",
-      tone: "bg-emerald-100 text-emerald-700",
-    })),
-    ...products.map((item) => ({
-      id: `product-${item._id}`,
-      type: "product",
-      title: "Product added",
-      detail: item.name || item.product_name || "New product",
-      date: item.created_at,
-      action: "Products",
-      icon: "▣",
-      tone: "bg-violet-100 text-violet-700",
-    })),
-    ...vendors.map((item) => ({
-      id: `vendor-${item._id}`,
-      type: "vendor",
-      title: "Vendor registered",
-      detail: item.business_name || item.name || item.email || "New vendor",
-      date: item.created_at,
-      action: "Vendors",
-      icon: "♙",
-      tone: "bg-amber-100 text-amber-700",
-    })),
-  ]
-    .filter((item) => item.date && !Number.isNaN(new Date(item.date).getTime()))
-    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
-    .slice(0, 8);
-
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
@@ -436,6 +388,52 @@ useEffect(() => {
     );
     return product?.name || "Product";
   };
+
+const recentActivity = [
+    ...transactions.map((item) => ({
+      id: `transaction-${item._id}`,
+      type: "transaction",
+      title: "New transaction recorded",
+      detail: `${getProductName(item)} · ${formatMoney(item.total_amount)}`,
+      date: item.created_at,
+      action: "Transactions",
+      icon: "↔",
+      tone: "bg-indigo-100 text-indigo-700",
+    })),
+    ...stockMovements.map((item) => ({
+      id: `movement-${item._id}`,
+      type: "movement",
+      title: item.action === "restock" ? "Inventory restocked" : "Stock updated",
+      detail: `${item.product_name || "Product"} · ${item.quantity || 0} units · ${item.previous_stock ?? "—"} → ${item.new_stock ?? "—"}`,
+      date: item.created_at,
+      action: "Inventory",
+      icon: "▤",
+      tone: "bg-emerald-100 text-emerald-700",
+    })),
+    ...products.map((item) => ({
+      id: `product-${item._id}`,
+      type: "product",
+      title: "Product added",
+      detail: item.name || item.product_name || "New product",
+      date: item.created_at,
+      action: "Products",
+      icon: "▣",
+      tone: "bg-violet-100 text-violet-700",
+    })),
+    ...vendors.map((item) => ({
+      id: `vendor-${item._id}`,
+      type: "vendor",
+      title: "Vendor registered",
+      detail: item.business_name || item.name || item.email || "New vendor",
+      date: item.created_at,
+      action: "Vendors",
+      icon: "♙",
+      tone: "bg-amber-100 text-amber-700",
+    })),
+  ]
+    .filter((item) => item.date && !Number.isNaN(new Date(item.date).getTime()))
+    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+    .slice(0, 8);
 const revenueChartData = getRevenueChartData(transactions, period);
 
 const productAnalytics = products.map((product) => {
