@@ -59,6 +59,8 @@ export default function Home() {
   const [active, setActive] = useState("Dashboard");
   const [period, setPeriod] = useState("This week");
   const [productCategoryFilter, setProductCategoryFilter] = useState("All");
+  const [productSearch, setProductSearch] = useState("");
+  const [productStockFilter, setProductStockFilter] = useState("All");
 
   const [summary, setSummary] = useState(null);
   const [vendors, setVendors] = useState([]);
@@ -823,8 +825,6 @@ const [productVendor, setProductVendor] = useState("");
 const [productStock, setProductStock] = useState("");
 const [productMessage, setProductMessage] = useState("");
 const [productSaving, setProductSaving] = useState(false);
-const [productSearch, setProductSearch] = useState("");
-const [productStockFilter, setProductStockFilter] = useState("All");
 
 const addProduct = async (event) => {
   event.preventDefault();
