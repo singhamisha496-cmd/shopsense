@@ -687,7 +687,23 @@ const loadWarehouses = async () => {
       );
     }
 
-    setWarehouses(data.warehouses || []);
+    const warehouseList = Array.isArray(data.warehouses) ? data.warehouses : [];
+    setWarehouses(warehouseList);
+
+    // Keep the current selection when it still exists; otherwise select the first warehouse.
+    const currentSelectionExists = warehouseList.some(
+      (warehouse) => String(warehouse._id) === String(selectedWarehouse)
+    );
+    const nextWarehouseId = currentSelectionExists
+      ? selectedWarehouse
+      : warehouseList[0]?._id || "";
+
+    setSelectedWarehouse(nextWarehouseId);
+    if (nextWarehouseId) {
+      await loadWarehouseInventory(nextWarehouseId);
+    } else {
+      setWarehouseInventory([]);
+    }
   } catch (error) {
     setWarehouseError(error.message);
   } finally {
