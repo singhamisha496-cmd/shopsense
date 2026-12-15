@@ -90,6 +90,9 @@ const [warehouses, setWarehouses] = useState([]);
 const [warehouseLoading, setWarehouseLoading] = useState(false);
 const [selectedWarehouse, setSelectedWarehouse] = useState("");
 const [warehouseInventory, setWarehouseInventory] = useState([]);
+const [warehouseSummaries, setWarehouseSummaries] = useState([]);
+const [warehouseSummaryLoading, setWarehouseSummaryLoading] = useState(false);
+const [warehouseSummaryError, setWarehouseSummaryError] = useState("");
 const [transferProduct, setTransferProduct] = useState("");
 const [transferSource, setTransferSource] = useState("");
 const [transferDestination, setTransferDestination] = useState("");
@@ -684,6 +687,43 @@ const loadReorderRecommendations = async () => {
     setReorderLoading(false);
   }
 };
+const loadWarehouseSummaries = async (warehouseList) => {
+  if (!warehouseList.length) {
+    setWarehouseSummaries([]);
+    return;
+  }
+
+  setWarehouseSummaryLoading(true);
+  setWarehouseSummaryError("");
+  try {
+    const token = localStorage.getItem("shopsense_token");
+    const summaries = await Promise.all(
+      warehouseList.map(async (warehouse) => {
+        const response = await fetch(`${API}/warehouses/${warehouse._id}/inventory`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data.detail || `Unable to load stock for ${warehouse.name}.`);
+        }
+        const inventory = Array.isArray(data.inventory) ? data.inventory : [];
+        return {
+          ...warehouse,
+          totalProducts: inventory.length,
+          totalUnits: inventory.reduce((sum, item) => sum + Number(item.quantity || 0), 0),
+          lowStockProducts: inventory.filter((item) => Number(item.quantity || 0) > 0 && Number(item.quantity || 0) <= 5).length,
+          outOfStockProducts: inventory.filter((item) => Number(item.quantity || 0) <= 0).length,
+        };
+      })
+    );
+    setWarehouseSummaries(summaries);
+  } catch (error) {
+    setWarehouseSummaryError(error.message || "Unable to load warehouse summaries.");
+  } finally {
+    setWarehouseSummaryLoading(false);
+  }
+};
+
 const loadWarehouses = async () => {
   setWarehouseLoading(true);
   setWarehouseError("");
@@ -707,6 +747,7 @@ const loadWarehouses = async () => {
 
     const warehouseList = Array.isArray(data.warehouses) ? data.warehouses : [];
     setWarehouses(warehouseList);
+    await loadWarehouseSummaries(warehouseList);
 
     // Keep the current selection when it still exists; otherwise select the first warehouse.
     const currentSelectionExists = warehouseList.some(
@@ -1549,6 +1590,65 @@ const response = await fetch(`${API}/vendors/`, {
         Manage your warehouses and storage locations.
       </p>
     </div>
+    <div className="mb-6">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h4 className="font-bold text-slate-900">Warehouse Inventory Summary</h4>
+          <p className="text-xs text-slate-500">Stock overview across all warehouse locations.</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => loadWarehouseSummaries(warehouses)}
+          disabled={warehouseSummaryLoading}
+          className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 disabled:opacity-50"
+        >
+          {warehouseSummaryLoading ? "Updating…" : "Refresh summaries"}
+        </button>
+      </div>
+
+      {warehouseSummaryError && (
+        <p className="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{warehouseSummaryError}</p>
+      )}
+
+      {warehouseSummaryLoading && warehouseSummaries.length === 0 ? (
+        <p className="rounded-xl border border-slate-100 p-4 text-sm text-slate-500">Loading warehouse summaries…</p>
+      ) : warehouseSummaries.length === 0 ? (
+        <p className="rounded-xl border border-slate-100 p-4 text-sm text-slate-500">No warehouse summary available.</p>
+      ) : (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {warehouseSummaries.map((warehouse) => (
+            <div key={warehouse._id} className="rounded-xl border border-slate-200 bg-white p-4">
+              <div className="mb-3 flex items-start justify-between gap-2">
+                <h5 className="font-semibold text-slate-900">{warehouse.name}</h5>
+                <span className={`rounded-full px-2 py-1 text-[10px] font-semibold ${warehouse.status === "active" ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>
+                  {warehouse.status || "unknown"}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div className="rounded-lg bg-slate-50 p-3">
+                  <p className="text-xs text-slate-500">Total Products</p>
+                  <p className="mt-1 text-xl font-bold text-slate-900">{warehouse.totalProducts}</p>
+                </div>
+                <div className="rounded-lg bg-slate-50 p-3">
+                  <p className="text-xs text-slate-500">Total Units</p>
+                  <p className="mt-1 text-xl font-bold text-slate-900">{warehouse.totalUnits}</p>
+                </div>
+                <div className="rounded-lg bg-amber-50 p-3">
+                  <p className="text-xs text-amber-700">Low Stock (1–5)</p>
+                  <p className="mt-1 text-lg font-bold text-amber-800">{warehouse.lowStockProducts}</p>
+                </div>
+                <div className="rounded-lg bg-rose-50 p-3">
+                  <p className="text-xs text-rose-700">Out of Stock</p>
+                  <p className="mt-1 text-lg font-bold text-rose-800">{warehouse.outOfStockProducts}</p>
+                </div>
+              </div>
+              {warehouse.location && <p className="mt-3 text-xs text-slate-500">Location: {warehouse.location}</p>}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+
     <div className="mb-5 rounded-xl bg-slate-50 p-4">
   <label className="mb-2 block text-sm font-semibold text-slate-700">
     Select Warehouse
