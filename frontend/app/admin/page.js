@@ -96,6 +96,8 @@ const [transferDestination, setTransferDestination] = useState("");
 const [transferQuantity, setTransferQuantity] = useState("");
 const [transferLoading, setTransferLoading] = useState(false);
 const [transferMessage, setTransferMessage] = useState("");
+const [transferWarehouseStocks, setTransferWarehouseStocks] = useState({});
+const [transferStockLoading, setTransferStockLoading] = useState(false);
 
 const [transferHistory, setTransferHistory] = useState([]);
 const [transferHistoryLoading, setTransferHistoryLoading] = useState(false);
@@ -581,6 +583,10 @@ const revenueDifference = last7DaysRevenue - last30DaysRevenue;
         (warehouse) => String(warehouse.vendor_id) === transferVendorId
       )
     : [];
+  const transferSourceStock = Number(transferWarehouseStocks[String(transferSource)] || 0);
+  const transferSourceWarehouses = transferVendorWarehouses.filter(
+    (warehouse) => Number(transferWarehouseStocks[String(warehouse._id)] || 0) > 0
+  );
 
   const vendorPerformance = vendors.map((vendor) => {
     const vendorTransactions = transactions.filter((transaction) => String(transaction.vendor_id) === String(vendor._id));
@@ -758,6 +764,39 @@ const loadWarehouseInventory = async (warehouseId) => {
     setWarehouseInventoryLoading(false);
   }
 };
+const loadTransferWarehouseStocks = async (productId, vendorWarehouseList) => {
+  if (!productId || !vendorWarehouseList.length) {
+    setTransferWarehouseStocks({});
+    return;
+  }
+
+  setTransferStockLoading(true);
+  setTransferWarehouseStocks({});
+  try {
+    const token = localStorage.getItem("shopsense_token");
+    const stockEntries = await Promise.all(
+      vendorWarehouseList.map(async (warehouse) => {
+        const response = await fetch(`${API}/warehouses/${warehouse._id}/inventory`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data.detail || `Unable to check stock at ${warehouse.name}.`);
+        }
+        const productStock = (Array.isArray(data.inventory) ? data.inventory : []).find(
+          (item) => String(item.product_id) === String(productId)
+        );
+        return [String(warehouse._id), Number(productStock?.quantity || 0)];
+      })
+    );
+    setTransferWarehouseStocks(Object.fromEntries(stockEntries));
+  } catch (error) {
+    setTransferMessage(error.message || "Unable to check warehouse stock.");
+  } finally {
+    setTransferStockLoading(false);
+  }
+};
+
 const loadTransferHistory = async () => {
   setTransferHistoryLoading(true);
 
@@ -816,6 +855,17 @@ const handleStockTransfer = async (e) => {
     String(destinationWarehouse.vendor_id || "") !== productVendorId
   ) {
     setTransferMessage("Product and both warehouses must belong to the same vendor. Please reselect the transfer details.");
+    return;
+  }
+
+  if (transferStockLoading) {
+    setTransferMessage("Please wait while warehouse stock is being checked.");
+    return;
+  }
+
+  const availableSourceStock = Number(transferWarehouseStocks[String(transferSource)] || 0);
+  if (Number(transferQuantity) > availableSourceStock) {
+    setTransferMessage(`Insufficient source stock. Only ${availableSourceStock} units are available in the selected warehouse.`);
     return;
   }
 
@@ -1594,11 +1644,20 @@ const response = await fetch(`${API}/vendors/`, {
     <select
       required
       value={transferProduct}
-      onChange={(e) => {
-        setTransferProduct(e.target.value);
+      onChange={async (e) => {
+        const nextProductId = e.target.value;
+        const nextProduct = products.find((item) => String(item._id) === String(nextProductId));
+        const nextVendorId = String(nextProduct?.vendor_id || "");
+        const nextVendorWarehouses = nextVendorId
+          ? warehouses.filter((warehouse) => String(warehouse.vendor_id) === nextVendorId)
+          : [];
+        setTransferProduct(nextProductId);
         setTransferSource("");
         setTransferDestination("");
+        setTransferQuantity("");
         setTransferMessage("");
+        setTransferWarehouseStocks({});
+        await loadTransferWarehouseStocks(nextProductId, nextVendorWarehouses);
       }}
       className="rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm"
     >
@@ -1617,15 +1676,16 @@ const response = await fetch(`${API}/vendors/`, {
       onChange={(e) => {
         setTransferSource(e.target.value);
         if (e.target.value === transferDestination) setTransferDestination("");
+        setTransferQuantity("");
         setTransferMessage("");
       }}
       disabled={!transferProduct || transferVendorWarehouses.length === 0}
       className="rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm disabled:bg-slate-100"
     >
       <option value="">Source Warehouse</option>
-      {transferVendorWarehouses.map((warehouse) => (
+      {transferSourceWarehouses.map((warehouse) => (
         <option key={warehouse._id} value={warehouse._id}>
-          {warehouse.name}
+          {warehouse.name} · {transferWarehouseStocks[String(warehouse._id)]} available
         </option>
       ))}
     </select>
@@ -1638,7 +1698,7 @@ const response = await fetch(`${API}/vendors/`, {
         setTransferDestination(e.target.value);
         setTransferMessage("");
       }}
-      disabled={!transferProduct || transferVendorWarehouses.length < 2}
+      disabled={!transferProduct || transferVendorWarehouses.filter((warehouse) => String(warehouse._id) !== String(transferSource)).length === 0}
       className="rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm disabled:bg-slate-100"
     >
       <option value="">Destination Warehouse</option>
@@ -1657,15 +1717,29 @@ const response = await fetch(`${API}/vendors/`, {
       </p>
     )}
 
+    {transferStockLoading && (
+      <p className="text-sm text-slate-500 sm:col-span-2">Checking product stock across this vendor's warehouses…</p>
+    )}
+    {transferProduct && !transferStockLoading && transferSourceWarehouses.length === 0 && (
+      <p className="text-sm text-amber-700 sm:col-span-2">This product has no allocated stock in any of its vendor's warehouses. Allocate stock to a warehouse first.</p>
+    )}
+    {transferSource && (
+      <p className="text-sm font-medium text-indigo-700 sm:col-span-2">
+        Available in selected source: {transferSourceStock} units
+      </p>
+    )}
+
     {/* Transfer Quantity */}
     <input
       required
       type="number"
       min="1"
+      max={transferSource ? transferSourceStock : undefined}
       value={transferQuantity}
       onChange={(e) => setTransferQuantity(e.target.value)}
-      placeholder="Transfer Quantity"
-      className="rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm"
+      placeholder={transferSource ? `Transfer Quantity (max ${transferSourceStock})` : "Transfer Quantity"}
+      disabled={!transferSource || transferSourceStock <= 0}
+      className="rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm disabled:bg-slate-100"
     />
 
     {/* Transfer Button */}
