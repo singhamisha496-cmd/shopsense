@@ -458,19 +458,6 @@ const last7DaysRevenue = getRevenueSummary(transactions, 7);
 const last30DaysRevenue = getRevenueSummary(transactions, 30);
 
 const revenueDifference = last7DaysRevenue - last30DaysRevenue;
-console.log("Selected period:", period);
-console.log(
-  "Transaction details:",
-  JSON.stringify(
-    transactions.map((t) => ({
-      created_at: t.created_at,
-      total_amount: t.total_amount,
-    })),
-    null,
-    2
-  )
-);
-console.table(revenueChartData);
   const getVendorName = (vendorId) => {
     const vendor = vendors.find((item) => item._id === vendorId);
     return vendor?.business_name || vendor?.name || "Vendor";
@@ -779,7 +766,6 @@ const addProduct = async (event) => {
   try {
 
 const token = localStorage.getItem("shopsense_token");
-console.log("Token exists:", Boolean(token));
 const response = await fetch(`${API}/products/`, {
   method: "POST",
   headers: {
@@ -2197,45 +2183,38 @@ const response = await fetch(`${API}/vendors/`, {
 
 
 <div className="mt-6 rounded-xl border border-slate-200 bg-white p-4">
-  <h4 className="mb-4 text-sm font-semibold text-slate-700">
-    Revenue Trend
-  </h4>
+  <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+    <h4 className="text-sm font-semibold text-slate-700">Revenue Trend</h4>
+    <span className="text-xs text-slate-400">{period}</span>
+  </div>
 
-  <ResponsiveContainer width="100%" height={280}>
-    <LineChart data={revenueChartData}>
-      <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-      <XAxis dataKey="day" tick={{ fontSize: 12 }} />
-      <YAxis
-       tick={{ fontSize: 12 }}
-  tickFormatter={(value) =>
-    `₹${Number(value).toLocaleString("en-IN")}`
-  }
-  domain={[0, "auto"]}
-  width={80}
-      />
-      <Tooltip
-        formatter={(value) => [
-          `₹${Number(value).toLocaleString("en-IN")}`,
-          "Revenue",
-        ]}
-      />
-      <Legend />
-      <Line
-        type="monotone"
-        dataKey="revenue"
-        name="Revenue"
-        stroke="#4F46E5"
-        strokeWidth={3}
-        dot={{ r: 3 }}
-        activeDot={{ r: 6 }}
-      />
-    </LineChart>
-  </ResponsiveContainer>
-
-  {transactions.length === 0 && (
-    <p className="mt-2 text-center text-xs text-slate-500">
-      No transactions recorded yet. The chart will update when transaction
-      data is available.
+  {revenueChartData.some((item) => item.revenue > 0) ? (
+    <ResponsiveContainer width="100%" height={280}>
+      <LineChart data={revenueChartData} margin={{ top: 8, right: 12, left: 8, bottom: 4 }}>
+        <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+        <XAxis dataKey="day" tick={{ fontSize: 12 }} />
+        <YAxis
+          tick={{ fontSize: 11 }}
+          tickFormatter={formatCompactMoney}
+          domain={[0, "auto"]}
+          width={76}
+        />
+        <Tooltip formatter={(value) => [formatMoney(value), "Revenue"]} />
+        <Legend />
+        <Line
+          type="monotone"
+          dataKey="revenue"
+          name="Revenue"
+          stroke="#4F46E5"
+          strokeWidth={3}
+          dot={{ r: 3 }}
+          activeDot={{ r: 6 }}
+        />
+      </LineChart>
+    </ResponsiveContainer>
+  ) : (
+    <p className="flex h-[280px] items-center justify-center rounded-xl bg-slate-50 px-5 text-center text-sm text-slate-500">
+      No recorded sales in this time range. Choose another period to view revenue activity.
     </p>
   )}
 </div>
