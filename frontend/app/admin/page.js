@@ -66,6 +66,8 @@ const [turnoverPeriod, setTurnoverPeriod] = useState("");
   const [loading, setLoading] = useState(true);
   const [apiError, setApiError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
+  const [transactionSearch, setTransactionSearch] = useState("");
+  const [transactionStatus, setTransactionStatus] = useState("All");
 
 const [stockMovements, setStockMovements] = useState([]);
 const [warehouses, setWarehouses] = useState([]);
@@ -364,6 +366,30 @@ useEffect(() => {
       description: "Products needing attention",
     },
   ];
+
+  const transactionStatuses = [...new Set(transactions.map((transaction) => transaction.payment_status || "Recorded"))];
+  const filteredTransactions = [...transactions]
+    .filter((transaction) => {
+      const query = transactionSearch.trim().toLowerCase();
+      const searchable = [
+        transaction._id,
+        getProductName(transaction),
+        getVendorName(transaction.vendor_id),
+        transaction.payment_status,
+      ].join(" ").toLowerCase();
+      const matchesSearch = !query || searchable.includes(query);
+      const matchesStatus = transactionStatus === "All" || (transaction.payment_status || "Recorded") === transactionStatus;
+      return matchesSearch && matchesStatus;
+    })
+    .sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime());
+  const filteredTransactionRevenue = filteredTransactions.reduce((total, transaction) => total + Number(transaction.total_amount || 0), 0);
+  const analyticsVendorData = Object.values(transactions.reduce((groups, transaction) => {
+    const name = getVendorName(transaction.vendor_id);
+    if (!groups[name]) groups[name] = { name, revenue: 0, orders: 0 };
+    groups[name].revenue += Number(transaction.total_amount || 0);
+    groups[name].orders += 1;
+    return groups;
+  }, {})).sort((a, b) => b.revenue - a.revenue).slice(0, 7);
 
   const recentTransactions = [...transactions]
     .sort(
@@ -2094,6 +2120,8 @@ const response = await fetch(`${API}/vendors/`, {
           </div>
         )}
 
+        {active === "Dashboard" && (
+          <>
         <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {stats.map((stat) => (
             <div
@@ -2392,6 +2420,64 @@ const response = await fetch(`${API}/vendors/`, {
             Data is fetched from your ShopSense backend.
           </div>
         </section>
+
+        <footer className="py-7 text-center text-xs text-slate-500">
+          © 2026 ShopSense · Multi-Vendor Commerce Analytics
+        </footer>
+          </>
+        )}
+
+        {active === "Transactions" && (
+          <section className="space-y-6">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm"><p className="text-sm text-slate-500">Total transactions</p><p className="mt-2 text-2xl font-bold text-slate-900">{transactions.length.toLocaleString("en-IN")}</p><p className="mt-1 text-xs text-slate-400">All recorded transaction entries</p></div>
+              <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm"><p className="text-sm text-slate-500">Transaction value</p><p className="mt-2 break-words text-2xl font-bold text-emerald-700">{formatMoney(transactions.reduce((sum, item) => sum + Number(item.total_amount || 0), 0))}</p><p className="mt-1 text-xs text-slate-400">Across all loaded transactions</p></div>
+              <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm"><p className="text-sm text-slate-500">Filtered results</p><p className="mt-2 text-2xl font-bold text-indigo-700">{filteredTransactions.length.toLocaleString("en-IN")}</p><p className="mt-1 text-xs text-slate-400">Value: {formatMoney(filteredTransactionRevenue)}</p></div>
+            </div>
+            <div className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm">
+              <div className="flex flex-col gap-4 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:justify-between">
+                <div><h3 className="text-lg font-bold text-slate-900">Transaction ledger</h3><p className="mt-1 text-sm text-slate-500">Search and review marketplace transaction records.</p></div>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <input value={transactionSearch} onChange={(event) => setTransactionSearch(event.target.value)} placeholder="Search ID, product, vendor..." className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-indigo-400 sm:w-64" />
+                  <select value={transactionStatus} onChange={(event) => setTransactionStatus(event.target.value)} className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-indigo-400"><option value="All">All statuses</option>{transactionStatuses.map((status) => <option key={status} value={status}>{status}</option>)}</select>
+                </div>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[900px] text-left text-sm">
+                  <thead className="bg-slate-50 text-xs uppercase tracking-wider text-slate-500"><tr><th className="px-5 py-4">Transaction</th><th className="px-5 py-4">Product</th><th className="px-5 py-4">Vendor</th><th className="px-5 py-4">Quantity</th><th className="px-5 py-4">Amount</th><th className="px-5 py-4">Payment status</th><th className="px-5 py-4">Date</th></tr></thead>
+                  <tbody>
+                    {filteredTransactions.map((transaction) => {
+                      const status = transaction.payment_status || "Recorded";
+                      const statusTone = /complete|paid|success/i.test(status) ? "bg-emerald-50 text-emerald-700" : /cancel|fail|refund/i.test(status) ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-700";
+                      return <tr key={transaction._id} className="border-t border-slate-100 hover:bg-slate-50/70"><td className="px-5 py-4 font-semibold text-indigo-600">#{String(transaction._id || "").slice(-8).toUpperCase() || "—"}</td><td className="px-5 py-4 font-medium text-slate-800">{getProductName(transaction)}</td><td className="px-5 py-4 text-slate-600">{getVendorName(transaction.vendor_id)}</td><td className="px-5 py-4 tabular-nums">{Number(transaction.quantity || 0).toLocaleString("en-IN")}</td><td className="px-5 py-4 font-semibold text-slate-800">{formatMoney(transaction.total_amount)}</td><td className="px-5 py-4"><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${statusTone}`}>{status}</span></td><td className="px-5 py-4 text-slate-500">{transaction.created_at ? new Date(transaction.created_at).toLocaleString("en-IN") : "—"}</td></tr>;
+                    })}
+                    {!loading && filteredTransactions.length === 0 && <tr><td colSpan={7} className="px-5 py-12 text-center text-slate-500">No transactions match these filters.</td></tr>}
+                    {loading && <tr><td colSpan={7} className="px-5 py-12 text-center text-slate-500">Loading transaction records…</td></tr>}
+                  </tbody>
+                </table>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 px-5 py-4 text-xs text-slate-500"><span>Showing {filteredTransactions.length} of {transactions.length} records</span><button onClick={() => { setTransactionSearch(""); setTransactionStatus("All"); }} className="font-semibold text-indigo-600 hover:underline">Clear filters</button></div>
+            </div>
+          </section>
+        )}
+
+        {active === "Analytics" && (
+          <section className="space-y-6">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm"><p className="text-sm text-slate-500">Total revenue</p><p className="mt-2 break-words text-2xl font-bold text-slate-900">{formatMoney(summary?.total_revenue)}</p><p className="mt-1 text-xs text-slate-400">Lifetime recorded sales</p></div>
+              <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm"><p className="text-sm text-slate-500">Units sold</p><p className="mt-2 text-2xl font-bold text-indigo-700">{Number(summary?.total_units_sold || 0).toLocaleString("en-IN")}</p><p className="mt-1 text-xs text-slate-400">From sales summary</p></div>
+              <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm"><p className="text-sm text-slate-500">Average transaction</p><p className="mt-2 break-words text-2xl font-bold text-emerald-700">{formatMoney(transactions.length ? transactions.reduce((sum, item) => sum + Number(item.total_amount || 0), 0) / transactions.length : 0)}</p><p className="mt-1 text-xs text-slate-400">Revenue divided by transaction count</p></div>
+              <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm"><p className="text-sm text-slate-500">Active vendors</p><p className="mt-2 text-2xl font-bold text-violet-700">{activeVendors.toLocaleString("en-IN")}</p><p className="mt-1 text-xs text-slate-400">Currently active vendor accounts</p></div>
+            </div>
+            <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+              <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm"><div className="mb-4"><h3 className="font-bold text-slate-900">Revenue trend</h3><p className="text-sm text-slate-500">Select a time range to explore recorded sales.</p></div><select value={period} onChange={(event) => setPeriod(event.target.value)} className="mb-3 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"><option>This week</option><option>This month</option><option>This year</option></select><ResponsiveContainer width="100%" height={280}><LineChart data={revenueChartData}><CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" /><XAxis dataKey="day" tick={{ fontSize: 12 }} /><YAxis tick={{ fontSize: 12 }} tickFormatter={(value) => `₹${Number(value).toLocaleString("en-IN")}`} /><Tooltip formatter={(value) => formatMoney(value)} /><Line type="monotone" dataKey="revenue" name="Revenue" stroke="#4F46E5" strokeWidth={3} dot={{ r: 3 }} activeDot={{ r: 6 }} /></LineChart></ResponsiveContainer></div>
+              <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm"><h3 className="font-bold text-slate-900">Revenue by category</h3><p className="mb-4 text-sm text-slate-500">Category totals from loaded product transactions.</p>{categorySales.length ? <ResponsiveContainer width="100%" height={280}><BarChart data={categorySales} margin={{ top: 8, right: 8, left: 8, bottom: 8 }}><CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" /><XAxis dataKey="name" tick={{ fontSize: 11 }} /><YAxis tick={{ fontSize: 11 }} tickFormatter={(value) => `₹${Number(value).toLocaleString("en-IN")}`} /><Tooltip formatter={(value) => formatMoney(value)} /><Bar dataKey="revenue" name="Revenue" fill="#10B981" radius={[6, 6, 0, 0]} /></BarChart></ResponsiveContainer> : <p className="py-16 text-center text-sm text-slate-500">Category analytics will appear when product sales are available.</p>}</div>
+              <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm"><h3 className="font-bold text-slate-900">Top-selling products</h3><p className="mb-4 text-sm text-slate-500">Ranked by units sold in recorded transactions.</p>{topSellingProducts.length ? <div className="space-y-4">{topSellingProducts.map((product, index) => <div key={product._id || product.name}><div className="mb-1 flex items-center justify-between gap-3 text-sm"><span className="min-w-0 truncate font-medium text-slate-700">{index + 1}. {product.name}</span><span className="shrink-0 font-semibold text-slate-900">{product.unitsSold} units</span></div><div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-indigo-500" style={{ width: `${Math.max(2, product.unitsSold / Math.max(1, topSellingProducts[0]?.unitsSold || 1) * 100)}%` }} /></div><p className="mt-1 text-xs text-slate-400">{formatMoney(product.revenue)} revenue</p></div>)}</div> : <p className="py-16 text-center text-sm text-slate-500">Product performance will appear when sales are available.</p>}</div>
+              <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm"><h3 className="font-bold text-slate-900">Top vendors by transaction value</h3><p className="mb-4 text-sm text-slate-500">Based on the vendor IDs recorded on transactions.</p>{analyticsVendorData.length ? <ResponsiveContainer width="100%" height={280}><BarChart data={analyticsVendorData} layout="vertical" margin={{ top: 4, right: 12, left: 12, bottom: 4 }}><CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" /><XAxis type="number" tick={{ fontSize: 11 }} tickFormatter={(value) => `₹${Number(value).toLocaleString("en-IN")}`} /><YAxis type="category" dataKey="name" width={100} tick={{ fontSize: 11 }} /><Tooltip formatter={(value) => formatMoney(value)} /><Bar dataKey="revenue" name="Transaction value" fill="#8B5CF6" radius={[0, 6, 6, 0]} /></BarChart></ResponsiveContainer> : <p className="py-16 text-center text-sm text-slate-500">Vendor performance will appear when transactions are available.</p>}</div>
+            </div>
+            <p className="text-xs leading-5 text-slate-400">Analytics are calculated from the transactions, products and sales summary currently returned by the backend. They are descriptive metrics, not forecasts.</p>
+          </section>
+        )}
 
         <footer className="py-7 text-center text-xs text-slate-500">
           © 2026 ShopSense · Multi-Vendor Commerce Analytics
