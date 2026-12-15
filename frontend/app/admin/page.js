@@ -532,6 +532,18 @@ const revenueDifference = last7DaysRevenue - last30DaysRevenue;
     groups[name].orders += 1;
     return groups;
   }, {})).filter((vendor) => vendor.revenue > 0).sort((a, b) => b.revenue - a.revenue).slice(0, 7);
+
+  const vendorPerformance = vendors.map((vendor) => {
+    const vendorTransactions = transactions.filter((transaction) => String(transaction.vendor_id) === String(vendor._id));
+    const vendorProducts = products.filter((product) => String(product.vendor_id) === String(vendor._id));
+    return {
+      ...vendor,
+      productCount: vendorProducts.length,
+      orderCount: vendorTransactions.length,
+      unitsSold: vendorTransactions.reduce((sum, transaction) => sum + Number(transaction.quantity || 0), 0),
+      revenue: vendorTransactions.reduce((sum, transaction) => sum + Number(transaction.total_amount || 0), 0),
+    };
+  }).sort((a, b) => b.revenue - a.revenue);
   const navTo = (name) => setActive(name);
 
 const [stockProductId, setStockProductId] = useState("");
@@ -1107,7 +1119,27 @@ const response = await fetch(`${API}/vendors/`, {
         )}
       </form>
     )}
- <div className="mb-4">
+  <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="rounded-xl bg-indigo-50 p-4"><p className="text-sm text-slate-600">Marketplace vendors</p><p className="mt-1 text-2xl font-bold text-indigo-700">{vendors.length}</p><p className="mt-1 text-xs text-slate-500">Registered vendor accounts</p></div>
+      <div className="rounded-xl bg-emerald-50 p-4"><p className="text-sm text-slate-600">Vendor sales</p><p className="mt-1 text-2xl font-bold text-emerald-700">{formatMoney(vendorPerformance.reduce((sum, vendor) => sum + vendor.revenue, 0))}</p><p className="mt-1 text-xs text-slate-500">From recorded transactions</p></div>
+      <div className="rounded-xl bg-violet-50 p-4"><p className="text-sm text-slate-600">Products listed</p><p className="mt-1 text-2xl font-bold text-violet-700">{products.length}</p><p className="mt-1 text-xs text-slate-500">Across all vendors</p></div>
+      <div className="rounded-xl bg-amber-50 p-4"><p className="text-sm text-slate-600">Recorded orders</p><p className="mt-1 text-2xl font-bold text-amber-700">{transactions.length}</p><p className="mt-1 text-xs text-slate-500">Transaction records</p></div>
+    </div>
+
+    <div className="mb-6 overflow-hidden rounded-xl border border-slate-100">
+      <div className="border-b border-slate-100 px-4 py-3"><h4 className="font-semibold text-slate-900">Vendor performance</h4><p className="mt-1 text-xs text-slate-500">Sales and catalogue metrics based on currently loaded records.</p></div>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[720px] text-left text-sm">
+          <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="px-4 py-3">Vendor</th><th className="px-4 py-3">Products</th><th className="px-4 py-3">Transactions</th><th className="px-4 py-3">Units sold</th><th className="px-4 py-3">Sales revenue</th></tr></thead>
+          <tbody>
+            {vendorPerformance.map((vendor) => <tr key={vendor._id} className="border-t border-slate-100"><td className="px-4 py-3"><p className="font-semibold text-slate-800">{vendor.business_name || vendor.name || "Vendor"}</p><p className="text-xs text-slate-500">{vendor.email || "—"}</p></td><td className="px-4 py-3 tabular-nums">{vendor.productCount}</td><td className="px-4 py-3 tabular-nums">{vendor.orderCount}</td><td className="px-4 py-3 tabular-nums">{vendor.unitsSold}</td><td className="px-4 py-3 font-semibold text-emerald-700">{formatMoney(vendor.revenue)}</td></tr>)}
+            {!loading && vendorPerformance.length === 0 && <tr><td colSpan={5} className="px-4 py-8 text-center text-slate-500">No vendor records available.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+<div className="mb-4">
       <input
         type="text"
         value={vendorSearch}
