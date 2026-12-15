@@ -48,6 +48,14 @@ const formatMoney = (amount) =>
     maximumFractionDigits: 2,
   })}`;
 
+const formatCompactMoney = (amount) => {
+  const value = Number(amount || 0);
+  if (value >= 10000000) return `₹${(value / 10000000).toFixed(1).replace(/\\.0$/, "")}Cr`;
+  if (value >= 100000) return `₹${(value / 100000).toFixed(1).replace(/\\.0$/, "")}L`;
+  if (value >= 1000) return `₹${(value / 1000).toFixed(1).replace(/\\.0$/, "")}k`;
+  return `₹${value.toLocaleString("en-IN")}`;
+};
+
 export default function Home() {
   const [active, setActive] = useState("Dashboard");
   const [period, setPeriod] = useState("This week");
@@ -409,24 +417,20 @@ const productAnalytics = products.map((product) => {
 });
 
 const topSellingProducts = [...productAnalytics]
+  .filter((product) => product.unitsSold > 0)
   .sort((a, b) => b.unitsSold - a.unitsSold)
   .slice(0, 5);
 
 const categorySales = Object.values(
   productAnalytics.reduce((groups, product) => {
-    const category = product.category || "Uncategorized";
-
-    if (!groups[category]) {
-      groups[category] = {
-        name: category,
-        revenue: 0,
-      };
-    }
-
-    groups[category].revenue += product.revenue;
+    const rawCategory = String(product.category || "Uncategorized").trim();
+    const key = rawCategory.toLocaleLowerCase();
+    const name = rawCategory.charAt(0).toLocaleUpperCase() + rawCategory.slice(1);
+    if (!groups[key]) groups[key] = { name, revenue: 0 };
+    groups[key].revenue += product.revenue;
     return groups;
   }, {})
-);
+).filter((category) => category.revenue > 0);
 
 const getRevenueSummary = (transactions, days) => {
   const now = new Date();
@@ -494,7 +498,7 @@ console.table(revenueChartData);
     groups[name].revenue += Number(transaction.total_amount || 0);
     groups[name].orders += 1;
     return groups;
-  }, {})).sort((a, b) => b.revenue - a.revenue).slice(0, 7);
+  }, {})).filter((vendor) => vendor.revenue > 0).sort((a, b) => b.revenue - a.revenue).slice(0, 7);
   const navTo = (name) => setActive(name);
 
 const [stockProductId, setStockProductId] = useState("");
@@ -2470,10 +2474,33 @@ const response = await fetch(`${API}/vendors/`, {
               <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm"><p className="text-sm text-slate-500">Active vendors</p><p className="mt-2 text-2xl font-bold text-violet-700">{activeVendors.toLocaleString("en-IN")}</p><p className="mt-1 text-xs text-slate-400">Currently active vendor accounts</p></div>
             </div>
             <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-              <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm"><div className="mb-4"><h3 className="font-bold text-slate-900">Revenue trend</h3><p className="text-sm text-slate-500">Select a time range to explore recorded sales.</p></div><select value={period} onChange={(event) => setPeriod(event.target.value)} className="mb-3 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"><option>This week</option><option>This month</option><option>This year</option></select><ResponsiveContainer width="100%" height={280}><LineChart data={revenueChartData}><CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" /><XAxis dataKey="day" tick={{ fontSize: 12 }} /><YAxis tick={{ fontSize: 12 }} tickFormatter={(value) => `₹${Number(value).toLocaleString("en-IN")}`} /><Tooltip formatter={(value) => formatMoney(value)} /><Line type="monotone" dataKey="revenue" name="Revenue" stroke="#4F46E5" strokeWidth={3} dot={{ r: 3 }} activeDot={{ r: 6 }} /></LineChart></ResponsiveContainer></div>
-              <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm"><h3 className="font-bold text-slate-900">Revenue by category</h3><p className="mb-4 text-sm text-slate-500">Category totals from loaded product transactions.</p>{categorySales.length ? <ResponsiveContainer width="100%" height={280}><BarChart data={categorySales} margin={{ top: 8, right: 8, left: 8, bottom: 8 }}><CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" /><XAxis dataKey="name" tick={{ fontSize: 11 }} /><YAxis tick={{ fontSize: 11 }} tickFormatter={(value) => `₹${Number(value).toLocaleString("en-IN")}`} /><Tooltip formatter={(value) => formatMoney(value)} /><Bar dataKey="revenue" name="Revenue" fill="#10B981" radius={[6, 6, 0, 0]} /></BarChart></ResponsiveContainer> : <p className="py-16 text-center text-sm text-slate-500">Category analytics will appear when product sales are available.</p>}</div>
-              <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm"><h3 className="font-bold text-slate-900">Top-selling products</h3><p className="mb-4 text-sm text-slate-500">Ranked by units sold in recorded transactions.</p>{topSellingProducts.length ? <div className="space-y-4">{topSellingProducts.map((product, index) => <div key={product._id || product.name}><div className="mb-1 flex items-center justify-between gap-3 text-sm"><span className="min-w-0 truncate font-medium text-slate-700">{index + 1}. {product.name}</span><span className="shrink-0 font-semibold text-slate-900">{product.unitsSold} units</span></div><div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-indigo-500" style={{ width: `${Math.max(2, product.unitsSold / Math.max(1, topSellingProducts[0]?.unitsSold || 1) * 100)}%` }} /></div><p className="mt-1 text-xs text-slate-400">{formatMoney(product.revenue)} revenue</p></div>)}</div> : <p className="py-16 text-center text-sm text-slate-500">Product performance will appear when sales are available.</p>}</div>
-              <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm"><h3 className="font-bold text-slate-900">Top vendors by transaction value</h3><p className="mb-4 text-sm text-slate-500">Based on the vendor IDs recorded on transactions.</p>{analyticsVendorData.length ? <ResponsiveContainer width="100%" height={280}><BarChart data={analyticsVendorData} layout="vertical" margin={{ top: 4, right: 12, left: 12, bottom: 4 }}><CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" /><XAxis type="number" tick={{ fontSize: 11 }} tickFormatter={(value) => `₹${Number(value).toLocaleString("en-IN")}`} /><YAxis type="category" dataKey="name" width={100} tick={{ fontSize: 11 }} /><Tooltip formatter={(value) => formatMoney(value)} /><Bar dataKey="revenue" name="Transaction value" fill="#8B5CF6" radius={[0, 6, 6, 0]} /></BarChart></ResponsiveContainer> : <p className="py-16 text-center text-sm text-slate-500">Vendor performance will appear when transactions are available.</p>}</div>
+              <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
+                <div className="mb-4"><h3 className="font-bold text-slate-900">Revenue trend</h3><p className="text-sm text-slate-500">Select a time range to explore recorded sales.</p></div>
+                <select value={period} onChange={(event) => setPeriod(event.target.value)} className="mb-3 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"><option>This week</option><option>This month</option><option>This year</option></select>
+                {revenueChartData.some((item) => item.revenue > 0) ? (
+                  <ResponsiveContainer width="100%" height={280}>
+                    <LineChart data={revenueChartData} margin={{ top: 8, right: 12, left: 12, bottom: 4 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                      <XAxis dataKey="day" tick={{ fontSize: 12 }} />
+                      <YAxis width={76} tick={{ fontSize: 11 }} tickFormatter={formatCompactMoney} />
+                      <Tooltip formatter={(value) => formatMoney(value)} />
+                      <Line type="monotone" dataKey="revenue" name="Revenue" stroke="#4F46E5" strokeWidth={3} dot={{ r: 3 }} activeDot={{ r: 6 }} />
+                    </LineChart>
+                  </ResponsiveContainer>
+                ) : <p className="flex h-[280px] items-center justify-center rounded-xl bg-slate-50 px-5 text-center text-sm text-slate-500">No recorded sales in this time range. Try another period to view revenue activity.</p>}
+              </div>
+              <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
+                <h3 className="font-bold text-slate-900">Revenue by category</h3><p className="mb-4 text-sm text-slate-500">Category totals from loaded product transactions.</p>
+                {categorySales.length ? <ResponsiveContainer width="100%" height={280}><BarChart data={categorySales} margin={{ top: 8, right: 16, left: 12, bottom: 8 }}><CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" /><XAxis dataKey="name" tick={{ fontSize: 11 }} interval={0} /><YAxis width={76} tick={{ fontSize: 11 }} tickFormatter={formatCompactMoney} /><Tooltip formatter={(value) => formatMoney(value)} /><Bar dataKey="revenue" name="Revenue" fill="#10B981" radius={[6, 6, 0, 0]} /></BarChart></ResponsiveContainer> : <p className="flex h-[280px] items-center justify-center rounded-xl bg-slate-50 px-5 text-center text-sm text-slate-500">Category revenue will appear when sales are available.</p>}
+              </div>
+              <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
+                <h3 className="font-bold text-slate-900">Top-selling products</h3><p className="mb-4 text-sm text-slate-500">Ranked by units sold in recorded transactions. Products with no recorded sales are excluded.</p>
+                {topSellingProducts.length ? <div className="space-y-4">{topSellingProducts.map((product, index) => <div key={product._id || product.name}><div className="mb-1 flex items-center justify-between gap-3 text-sm"><span className="min-w-0 truncate font-medium text-slate-700">{index + 1}. {product.name}</span><span className="shrink-0 font-semibold text-slate-900">{product.unitsSold.toLocaleString("en-IN")} units</span></div><div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-indigo-500" style={{ width: `${Math.max(2, product.unitsSold / Math.max(1, topSellingProducts[0]?.unitsSold || 1) * 100)}%` }} /></div><p className="mt-1 text-xs text-slate-400">{formatMoney(product.revenue)} revenue</p></div>)}</div> : <p className="py-16 text-center text-sm text-slate-500">Product performance will appear when sales are available.</p>}
+              </div>
+              <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
+                <h3 className="font-bold text-slate-900">Top vendors by transaction value</h3><p className="mb-4 text-sm text-slate-500">Based on the vendor IDs recorded on transactions.</p>
+                {analyticsVendorData.length ? <ResponsiveContainer width="100%" height={280}><BarChart data={analyticsVendorData} layout="vertical" margin={{ top: 4, right: 20, left: 12, bottom: 4 }}><CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" /><XAxis type="number" tick={{ fontSize: 11 }} tickFormatter={formatCompactMoney} /><YAxis type="category" dataKey="name" width={120} tick={{ fontSize: 11 }} /><Tooltip formatter={(value) => formatMoney(value)} /><Bar dataKey="revenue" name="Transaction value" fill="#8B5CF6" radius={[0, 6, 6, 0]} /></BarChart></ResponsiveContainer> : <p className="flex h-[280px] items-center justify-center rounded-xl bg-slate-50 px-5 text-center text-sm text-slate-500">Vendor revenue will appear when transactions are available.</p>}
+              </div>
             </div>
             <p className="text-xs leading-5 text-slate-400">Analytics are calculated from the transactions, products and sales summary currently returned by the backend. They are descriptive metrics, not forecasts.</p>
           </section>
