@@ -61,6 +61,7 @@ export default function Home() {
   const [productCategoryFilter, setProductCategoryFilter] = useState("All");
   const [productSearch, setProductSearch] = useState("");
   const [productStockFilter, setProductStockFilter] = useState("All");
+  const [productSort, setProductSort] = useState("name-asc");
 
   const [summary, setSummary] = useState(null);
   const [vendors, setVendors] = useState([]);
@@ -541,6 +542,14 @@ const revenueDifference = last7DaysRevenue - last30DaysRevenue;
     const stock = Number(product.stock_quantity || 0);
     const matchesStock = productStockFilter === "All" || (productStockFilter === "Low stock" && stock > 0 && stock <= 5) || (productStockFilter === "Out of stock" && stock <= 0) || (productStockFilter === "Healthy" && stock > 5);
     return matchesSearch && matchesStock;
+  });
+
+  const sortedAdminProducts = [...filteredAdminProducts].sort((a, b) => {
+    if (productSort === "price-low") return Number(a.price || 0) - Number(b.price || 0);
+    if (productSort === "price-high") return Number(b.price || 0) - Number(a.price || 0);
+    if (productSort === "stock-low") return Number(a.stock_quantity || 0) - Number(b.stock_quantity || 0);
+    if (productSort === "stock-high") return Number(b.stock_quantity || 0) - Number(a.stock_quantity || 0);
+    return String(a.name || "").localeCompare(String(b.name || ""));
   });
 
   const vendorPerformance = vendors.map((vendor) => {
@@ -1335,12 +1344,20 @@ const response = await fetch(`${API}/vendors/`, {
       </form>
     )}
 
-    <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-[1fr_190px]">
+    <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_180px_190px]">
       <input value={productSearch} onChange={(e) => setProductSearch(e.target.value)} placeholder="Search by product, category or vendor..." className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100" />
       <select value={productStockFilter} onChange={(e) => setProductStockFilter(e.target.value)} className="rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm">
         <option>All</option><option>Healthy</option><option>Low stock</option><option>Out of stock</option>
       </select>
+      <select value={productSort} onChange={(e) => setProductSort(e.target.value)} aria-label="Sort products" className="rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm">
+        <option value="name-asc">Sort: Name (A–Z)</option>
+        <option value="price-low">Price: Low to high</option>
+        <option value="price-high">Price: High to low</option>
+        <option value="stock-low">Stock: Low to high</option>
+        <option value="stock-high">Stock: High to low</option>
+      </select>
     </div>
+    <p className="mb-3 text-xs text-slate-500">Showing {sortedAdminProducts.length} of {products.length} products</p>
     <div className="mb-3 flex flex-wrap gap-2 text-xs">
       <span className="rounded-full bg-slate-100 px-3 py-1.5 font-semibold text-slate-600">{products.length} total products</span>
       <span className="rounded-full bg-amber-50 px-3 py-1.5 font-semibold text-amber-700">{products.filter((p) => Number(p.stock_quantity || 0) > 0 && Number(p.stock_quantity || 0) <= 5).length} low stock</span>
@@ -1357,7 +1374,7 @@ const response = await fetch(`${API}/vendors/`, {
           </tr>
         </thead>
         <tbody>
-          {filteredAdminProducts.map((product) => (
+          {sortedAdminProducts.map((product) => (
             <tr key={product._id} className="border-t border-slate-100">
               <td className="px-4 py-4">
                 <p className="font-semibold text-slate-800">
