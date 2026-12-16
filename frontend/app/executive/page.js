@@ -62,7 +62,7 @@ export default function ExecutiveDashboard() {
   const cards = data
     ? [
         {
-          title: "Total Transactions",
+          title: sourceMode === "live" ? "Orders & Sales Records" : "Total Transactions",
           value: data.total_transactions.toLocaleString("en-IN"),
           description: sourceMode === "live" ? "Live marketplace orders and sales" : "Transactions in test dataset",
           icon: "📦",
@@ -167,12 +167,12 @@ export default function ExecutiveDashboard() {
             <div style={styles.summaryGrid}>
               <div style={styles.summaryItem}>
                 <span style={styles.summaryLabel}>
-                  Transaction Volume
+                  Marketplace Records
                 </span>
                 <strong>
                   {data.total_transactions.toLocaleString("en-IN")}
                 </strong>
-                <p>Records processed in the dataset</p>
+                <p>Orders and recorded sales processed</p>
               </div>
 
               <div style={styles.summaryItem}>
