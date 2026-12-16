@@ -50,6 +50,33 @@ export default function VendorOrdersPage() {
       afterStart && beforeEnd;
   });
 
+  function exportOrdersCsv() {
+    const headers = ["Order ID", "Date", "Status", "Product", "Quantity", "Unit Price (INR)", "Line Total (INR)", "Vendor Order Total (INR)"];
+    const escapeCsv = (value) => `"${String(value ?? "").replace(/"/g, '""')}"`;
+    const rows = filteredOrders.flatMap((order) =>
+      (order.items || []).map((item) => [
+        order.order_id,
+        order.created_at ? new Date(order.created_at).toLocaleString() : "",
+        order.status || "",
+        item.name || "Product",
+        Number(item.quantity || 0),
+        Number(item.price || 0),
+        Number(item.subtotal ?? Number(item.quantity || 0) * Number(item.price || 0)),
+        Number(order.vendor_total || 0),
+      ])
+    );
+    const csv = [headers, ...rows].map((row) => row.map(escapeCsv).join(",")).join("\\r\\n");
+    const blob = new Blob(["\\uFEFF", csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "shopsense-vendor-orders.csv";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
+
   return (
     <main className="orders-page">
       <div className="shell">
@@ -86,6 +113,7 @@ export default function VendorOrdersPage() {
             </select>
             <label className="date-filter">From <input type="date" value={dateFrom} max={dateTo || undefined} onChange={(event) => setDateFrom(event.target.value)} /></label>
             <label className="date-filter">To <input type="date" value={dateTo} min={dateFrom || undefined} onChange={(event) => setDateTo(event.target.value)} /></label>
+            <button className="export-button" type="button" onClick={exportOrdersCsv} disabled={loading || filteredOrders.length === 0}>↓ Export CSV</button>
             {(orderSearch || statusFilter !== "All" || dateFrom || dateTo) && <button className="clear-filters" type="button" onClick={() => { setOrderSearch(""); setStatusFilter("All"); setDateFrom(""); setDateTo(""); }}>Clear filters</button>}
           </div>
           {loading ? <p className="empty">Loading orders...</p> :
@@ -140,6 +168,8 @@ export default function VendorOrdersPage() {
         .date-filter { display:flex; align-items:center; gap:7px; color:#788096; font-size:12px; font-weight:700; }
         .date-filter input { min-height:42px; padding:9px 10px; border:1px solid #dfe2ec; border-radius:9px; color:#30364c; font:inherit; }
         .order-filters .clear-filters { padding:10px 13px; border:0; border-radius:9px; background:#eeeaff; color:#5b49c5; font-weight:700; cursor:pointer; }
+        .order-filters .export-button { padding:10px 13px; border:0; border-radius:9px; background:#e9f5ed; color:#287447; font-weight:700; cursor:pointer; }
+        .order-filters .export-button:disabled { opacity:.5; cursor:not-allowed; }
         .orders-list { display:grid; gap:15px; }
         .order-card { padding:18px; border:1px solid #eceef4; border-radius:13px; background:#fff; }
         .order-head { display:flex; justify-content:space-between; gap:12px; align-items:flex-start; padding-bottom:14px; border-bottom:1px solid #f0f1f5; }
