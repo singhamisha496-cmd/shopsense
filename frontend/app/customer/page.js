@@ -20,8 +20,11 @@ export default function CustomerPage() {
   const [user, setUser] = useState(null);
   const [products, setProducts] = useState([]);
   const [cart, setCart] = useState([]);
-const [cartMessage, setCartMessage] = useState("");
-const [checkoutLoading, setCheckoutLoading] = useState(false);
+  const [cartMessage, setCartMessage] = useState("");
+  const [checkoutLoading, setCheckoutLoading] = useState(false);
+  const [orders, setOrders] = useState([]);
+  const [ordersLoading, setOrdersLoading] = useState(true);
+  const [ordersError, setOrdersError] = useState("");
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All");
   const [sort, setSort] = useState("featured");
@@ -72,6 +75,36 @@ const [checkoutLoading, setCheckoutLoading] = useState(false);
     }
   }, [router]);
 
+  const loadMyOrders = useCallback(async (token) => {
+    setOrdersLoading(true);
+    setOrdersError("");
+
+    try {
+      const response = await fetch(`${API}/orders/`, {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: "no-store",
+      });
+
+      if (response.status === 401) {
+        localStorage.removeItem("shopsense_token");
+        localStorage.removeItem("shopsense_user");
+        router.replace("/login");
+        return;
+      }
+
+      if (!response.ok) {
+        throw new Error("Your order history could not be loaded.");
+      }
+
+      const data = await response.json();
+      setOrders(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setOrdersError(err.message || "Unable to load your orders.");
+    } finally {
+      setOrdersLoading(false);
+    }
+  }, [router]);
+
   useEffect(() => {
     const token = localStorage.getItem("shopsense_token");
     const savedUser = localStorage.getItem("shopsense_user");
@@ -96,13 +129,26 @@ const [checkoutLoading, setCheckoutLoading] = useState(false);
       }
 
       setUser(parsedUser);
+      try {
+        const savedCart = localStorage.getItem(`shopsense_cart_${parsedUser.id}`);
+        const parsedCart = savedCart ? JSON.parse(savedCart) : [];
+        setCart(Array.isArray(parsedCart) ? parsedCart : []);
+      } catch {
+        setCart([]);
+      }
       loadProducts(token);
+      loadMyOrders(token);
     } catch {
       localStorage.removeItem("shopsense_token");
       localStorage.removeItem("shopsense_user");
       router.replace("/login");
     }
-  }, [router, loadProducts]);
+  }, [router, loadProducts, loadMyOrders]);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    localStorage.setItem(`shopsense_cart_${user.id}`, JSON.stringify(cart));
+  }, [cart, user]);
 
   const visibleProducts = useMemo(() => {
     let result = products.filter((product) => {
@@ -122,7 +168,11 @@ const [checkoutLoading, setCheckoutLoading] = useState(false);
             )
           : productCategory.toLowerCase() === category.toLowerCase());
 
-      const active = product.is_active ?? product.active ?? true;
+      const status = String(product.status || "").toLowerCase();
+      const active =
+        product.is_active ??
+        product.active ??
+        (!status || status === "active");
 
       return matchesSearch && matchesCategory && active;
     });
@@ -286,9 +336,10 @@ async function handleCheckout() {
     }
 
     setCart([]);
-    setCartMessage(
-      `Order placed successfully! Order ID: ${data.id || data._id || "Created"}`
-    );
+    const orderId = data.order_id || data.id || data._id || "Created";
+    setCartMessage(`Order placed successfully! Order ID: ${orderId}`);
+    await loadMyOrders(token);
+    await loadProducts(token);
   } catch (error) {
     setCartMessage(error.message || "Something went wrong.");
   } finally {
@@ -356,15 +407,25 @@ async function handleCheckout() {
             <strong>{user?.name || "Customer"}</strong>
           </div>
           <button
-  className="logout-button"
-  onClick={() =>
-    document.getElementById("shopping-cart")?.scrollIntoView({
-      behavior: "smooth",
-    })
-  }
->
-  Cart ({cartCount})
-</button>
+            className="logout-button"
+            onClick={() =>
+              document.getElementById("shopping-cart")?.scrollIntoView({
+                behavior: "smooth",
+              })
+            }
+          >
+            Cart ({cartCount})
+          </button>
+          <button
+            className="logout-button"
+            onClick={() =>
+              document.getElementById("customer-orders")?.scrollIntoView({
+                behavior: "smooth",
+              })
+            }
+          >
+            My Orders
+          </button>
           <button className="logout-button" onClick={handleLogout}>
             Logout
           </button>
@@ -692,6 +753,93 @@ async function handleCheckout() {
     </>
   )}
 </section>
+
+      <section id="customer-orders" className="catalog-section" style={{ paddingTop: "10px" }}>
+        <div className="catalog-heading">
+          <div>
+            <span className="section-eyebrow">YOUR PURCHASES</span>
+            <h2>My Orders</h2>
+            <p>Track the orders you have placed with ShopSense.</p>
+          </div>
+          <button
+            className="refresh-button"
+            onClick={() => {
+              const token = localStorage.getItem("shopsense_token");
+              if (token) loadMyOrders(token);
+            }}
+            disabled={ordersLoading}
+          >
+            {ordersLoading ? "Loading..." : "Refresh orders"}
+          </button>
+        </div>
+
+        {ordersError && (
+          <div className="error-box" role="alert">
+            <div>
+              <strong>Unable to load orders</strong>
+              <p>{ordersError}</p>
+            </div>
+            <button
+              className="refresh-button"
+              onClick={() => {
+                const token = localStorage.getItem("shopsense_token");
+                if (token) loadMyOrders(token);
+              }}
+            >
+              Try again
+            </button>
+          </div>
+        )}
+
+        {ordersLoading ? (
+          <p style={{ marginTop: "20px", color: "#68738a" }}>Loading your order history...</p>
+        ) : !ordersError && orders.length === 0 ? (
+          <div className="empty-state" style={{ marginTop: "20px" }}>
+            <h3>No orders yet</h3>
+            <p>Your placed orders will appear here.</p>
+          </div>
+        ) : (
+          <div style={{ display: "grid", gap: "14px", marginTop: "22px" }}>
+            {orders.map((order) => (
+              <article
+                key={order._id}
+                style={{
+                  padding: "18px",
+                  background: "#fff",
+                  border: "1px solid #e8ebf2",
+                  borderRadius: "12px",
+                }}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", flexWrap: "wrap" }}>
+                  <div>
+                    <strong>Order #{order._id}</strong>
+                    <p style={{ margin: "6px 0", color: "#68738a", fontSize: "12px" }}>
+                      {order.created_at ? new Date(order.created_at).toLocaleString("en-IN") : "Date unavailable"}
+                    </p>
+                  </div>
+                  <div style={{ textAlign: "right" }}>
+                    <strong>{formatPrice(order.total_amount)}</strong>
+                    <p style={{ margin: "6px 0", color: "#4f46e5", fontSize: "12px", fontWeight: 700, textTransform: "capitalize" }}>
+                      {String(order.status || "unknown").replaceAll("_", " ")}
+                    </p>
+                  </div>
+                </div>
+                <div style={{ borderTop: "1px solid #eef0f5", marginTop: "10px", paddingTop: "10px" }}>
+                  {(order.items || []).map((item, index) => (
+                    <div
+                      key={item.product_id || index}
+                      style={{ display: "flex", justifyContent: "space-between", gap: "12px", padding: "6px 0", fontSize: "13px" }}
+                    >
+                      <span>{item.name || "Product"} × {item.quantity}</span>
+                      <strong>{formatPrice(item.subtotal ?? Number(item.price || 0) * Number(item.quantity || 0))}</strong>
+                    </div>
+                  ))}
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
 
       <footer className="footer">
         <div className="footer-brand">Shop<span>Sense</span></div>
