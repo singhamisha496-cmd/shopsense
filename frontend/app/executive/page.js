@@ -34,7 +34,7 @@ export default function ExecutiveDashboard() {
       if (!token || user?.role !== "admin") { window.location.href = "/login"; return; }
       const headers = { Authorization: `Bearer ${token}` };
       if (mode === "live") {
-        const response = await fetch(`${API}/executive/live", { headers, cache: "no-store" });
+        const response = await fetch(`${API}/executive/live`, { headers, cache: "no-store" });
         if (!response.ok) throw new Error(response.status === 401 || response.status === 403 ? "Admin authentication failed. Please sign in again as Admin." : `Live analytics API returned ${response.status}.`);
         const live = await response.json();
         setData(live); setVendors(live.top_10_vendors || []); setProducts(live.top_10_products || []); setDistribution(live.sales_distribution || []);
