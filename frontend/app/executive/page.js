@@ -96,7 +96,28 @@ export default function ExecutiveDashboard() {
   };
 
   return (
-    <main style={styles.page}>
+    <div className="min-h-screen bg-[#F6F7FB] text-slate-800 md:flex">
+  <aside className="flex w-full flex-col bg-[#151B32] text-white md:fixed md:inset-y-0 md:w-[245px]">
+    <div className="flex items-center gap-3 border-b border-white/10 px-6 py-6">
+      <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-indigo-500 text-2xl font-bold">S</div>
+      <div><h1 className="text-xl font-bold">ShopSense</h1><p className="text-xs text-slate-400">Commerce intelligence</p></div>
+    </div>
+    <div className="px-4 pt-7"><p className="mb-3 px-3 text-[10px] font-bold uppercase tracking-[2px] text-slate-500">Workspace</p>
+      <nav className="flex gap-1 overflow-x-auto md:flex-col">
+        {["Dashboard","Executive Dashboard","Vendors","Products","Inventory","Warehouses","Inventory Turnover","Transactions","Analytics","Customers","Recommendations"].map((name, index) => (
+          <button key={name} type="button" onClick={() => { window.location.href = name === "Executive Dashboard" ? "/executive" : "/admin"; }} className={name === "Executive Dashboard" ? "flex shrink-0 items-center gap-3 rounded-xl bg-indigo-500 px-4 py-3 text-left text-sm font-medium text-white" : "flex shrink-0 items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-medium text-slate-400 hover:bg-white/5 hover:text-white"}>
+            <span className="w-5 text-center">{["▦","▥","♙","▣","▤","▧","⟳","↔","▥","♧","✦"][index]}</span>{name}
+          </button>
+        ))}
+      </nav>
+    </div>
+    <div className="mt-auto hidden p-4 md:block"><div className="rounded-2xl border border-white/10 bg-white/5 p-4">
+      <div className="mb-3 flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-emerald-400" /><span className="text-xs text-slate-300">ShopSense API</span></div>
+      <p className="text-xs leading-5 text-slate-400">Executive marketplace analytics and business performance.</p>
+      <div className="mt-4 flex items-center gap-3 border-t border-white/10 pt-4"><div className="flex h-9 w-9 items-center justify-center rounded-full bg-indigo-400/20 font-semibold text-indigo-200">AS</div><div><p className="text-sm font-semibold">Admin</p><p className="text-xs text-slate-400">Marketplace manager</p></div></div>
+    </div></div>
+  </aside>
+  <main className="min-w-0 flex-1 p-4 sm:p-6 md:ml-[245px] md:p-9">
       <header style={styles.header}>
         <div>
           <div style={styles.tag}>
@@ -389,7 +410,8 @@ export default function ExecutiveDashboard() {
           </footer>
         </>
       )}
-    </main>
+      </main>
+    </div>
   );
 }
 
