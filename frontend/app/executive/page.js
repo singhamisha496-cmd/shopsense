@@ -96,8 +96,8 @@ export default function ExecutiveDashboard() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F6F7FB] text-slate-800 md:flex">
-  <aside className="flex w-full flex-col bg-[#151B32] text-white md:fixed md:inset-y-0 md:w-[245px]">
+    <div style={{ minHeight: "100vh", display: "flex", background: "#F6F7FB", color: "#1e293b" }}>
+  <aside style={{ position: "fixed", inset: "0 auto 0 0", width: "245px", minHeight: "100vh", display: "flex", flexDirection: "column", background: "#151B32", color: "#ffffff", zIndex: 50, overflowY: "auto" }}>
     <div className="flex items-center gap-3 border-b border-white/10 px-6 py-6">
       <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-indigo-500 text-2xl font-bold">S</div>
       <div><h1 className="text-xl font-bold">ShopSense</h1><p className="text-xs text-slate-400">Commerce intelligence</p></div>
@@ -117,7 +117,7 @@ export default function ExecutiveDashboard() {
       <div className="mt-4 flex items-center gap-3 border-t border-white/10 pt-4"><div className="flex h-9 w-9 items-center justify-center rounded-full bg-indigo-400/20 font-semibold text-indigo-200">AS</div><div><p className="text-sm font-semibold">Admin</p><p className="text-xs text-slate-400">Marketplace manager</p></div></div>
     </div></div>
   </aside>
-  <main className="min-w-0 flex-1 p-4 sm:p-6 md:ml-[245px] md:p-9">
+  <main style={{ minWidth: 0, flex: 1, marginLeft: "245px", padding: "32px 36px", background: "#F6F7FB" }}>
       <header style={styles.header}>
         <div>
           <div style={styles.tag}>
@@ -447,14 +447,14 @@ const styles = {
   },
 
   subtitle: {
-    color: "#94a3b8",
+    color: "#64748b",
     fontSize: "15px",
   },
 
   headerActions: { display: "flex", flexWrap: "wrap", gap: "10px", alignItems: "center" },
   actionButton: { padding: "10px 14px", borderRadius: "10px", border: "1px solid #3b82f6", background: "#1d4ed8", color: "#fff", fontWeight: 600, cursor: "pointer" },
   secondaryButton: { padding: "10px 14px", borderRadius: "10px", border: "1px solid #475569", background: "#17243a", color: "#cbd5e1", fontWeight: 600, cursor: "pointer" },
-  sourceNote: { display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: "10px", padding: "14px 18px", marginBottom: "24px", border: "1px solid #e2e8f0", borderRadius: "12px", background: "#ffffff", color: "#cbd5e1", fontSize: "13px" },
+  sourceNote: { display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: "10px", padding: "14px 18px", marginBottom: "24px", border: "1px solid #e2e8f0", borderRadius: "12px", background: "#ffffff", color: "#334155", fontSize: "13px" },
   status: {
     padding: "10px 16px",
     background: "#ecfdf5",
@@ -475,7 +475,7 @@ const styles = {
 
   grid: {
     display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))",
+    gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
     gap: "20px",
     marginBottom: "28px",
   },
@@ -500,7 +500,7 @@ const styles = {
 
   label: {
     fontSize: "14px",
-    color: "#94a3b8",
+    color: "#475569",
   },
 
   value: {
@@ -511,7 +511,7 @@ const styles = {
   },
 
   description: {
-    color: "#94a3b8",
+    color: "#64748b",
     fontSize: "13px",
   },
 
@@ -530,7 +530,7 @@ const styles = {
   },
 
   panelDescription: {
-    color: "#94a3b8",
+    color: "#64748b",
     fontSize: "13px",
     marginBottom: "20px",
   },
@@ -551,7 +551,7 @@ const styles = {
   summaryLabel: {
     display: "block",
     fontSize: "13px",
-    color: "#94a3b8",
+    color: "#475569",
     marginBottom: "12px",
   },
 
