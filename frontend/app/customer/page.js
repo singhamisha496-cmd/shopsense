@@ -59,8 +59,6 @@ export default function CustomerPage() {
       }
 
       const data = await response.json();
-      console.log("Order API response:", data);
-
       const list = Array.isArray(data)
         ? data
         : Array.isArray(data.products)
@@ -169,12 +167,10 @@ export default function CustomerPage() {
           : productCategory.toLowerCase() === category.toLowerCase());
 
       const status = String(product.status || "").toLowerCase();
-      const active =
-        product.is_active ??
-        product.active ??
-        (!status || status === "active");
+      const activeFlag = product.is_active ?? product.active ?? true;
+      const statusActive = !status || status === "active";
 
-      return matchesSearch && matchesCategory && active;
+      return matchesSearch && matchesCategory && activeFlag && statusActive;
     });
 
     if (sort === "price-low") {
