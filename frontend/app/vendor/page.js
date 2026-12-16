@@ -681,9 +681,9 @@ const lowStockProducts = products.filter((product) => {
           </div>)}</div>
         </div>
         <div className="sales-chart-card"><h3>Top Products by Sales</h3><p className="sales-chart-caption">Your best-performing products</p>
-          {topProducts.length ? topProducts.map(([name, amount]) => <div className="top-product-row" key={name}>
-            <div className="top-product-label"><span>{name}</span><strong>{formatPrice(amount.revenue)}</strong></div>
-            <div className="top-product-track"><div className="top-product-fill" style={{ width: `${amount.revenue / maxProductRevenue * 100}%` }} /></div>
+          {topProducts.length ? topProducts.map((product) => <div className="top-product-row" key={product.key}>
+            <div className="top-product-label"><span>{product.name}</span><strong>{formatPrice(product.revenue)}</strong></div>
+            <div className="top-product-track"><div className="top-product-fill" style={{ width: `${product.revenue / maxProductRevenue * 100}%` }} /></div>
           </div>) : <p className="empty">Product sales will appear after orders are placed.</p>}
         </div>
       </div>
