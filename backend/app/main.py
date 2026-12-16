@@ -20,6 +20,7 @@ from app.routes.categories import router as categories_router
 from app.routes.recommendations import router as recommendations_router
 from app.routes.ctr import router as ctr_router
 from app.config import config
+import os
 import time
 from app.routes.admin import router as admin_router
 from app.routes.executive import router as executive_router
@@ -43,12 +44,11 @@ async def measure_request_time(request, call_next):
 
     return response
 
+allowed_origins = [origin.strip() for origin in os.getenv("CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000").split(",") if origin.strip()]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-    ],
+    allow_origins=allowed_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
