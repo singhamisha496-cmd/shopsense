@@ -10,3 +10,4 @@ pydantic
 pytest
 httpx
 locust
+scikit-learn
