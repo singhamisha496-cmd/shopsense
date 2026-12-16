@@ -504,10 +504,12 @@ const styles = {
   },
 
   value: {
-    fontSize: "27px",
+    fontSize: "24px",
+    lineHeight: 1.25,
     color: "#0f172a",
     margin: "22px 0 12px",
-    overflowWrap: "anywhere",
+    whiteSpace: "nowrap",
+    letterSpacing: "-0.6px",
   },
 
   description: {
