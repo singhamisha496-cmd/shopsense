@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   ResponsiveContainer,
   BarChart,
@@ -89,10 +89,10 @@ export default function ExecutiveDashboard() {
     : [];
 
   const chartTooltip = {
-    backgroundColor: "#111b2e",
-    border: "1px solid #334155",
+    backgroundColor: "#ffffff",
+    border: "1px solid #e2e8f0",
     borderRadius: "10px",
-    color: "#ffffff",
+    color: "#0f172a",
   };
 
   return (
@@ -396,10 +396,10 @@ export default function ExecutiveDashboard() {
 const styles = {
   page: {
     minHeight: "100vh",
-    background: "#0b1120",
-    color: "#e5e7eb",
-    padding: "40px",
-    fontFamily: "Arial, sans-serif",
+    background: "#F6F7FB",
+    color: "#1e293b",
+    padding: "36px",
+    fontFamily: "inherit",
   },
 
   header: {
@@ -414,30 +414,30 @@ const styles = {
   tag: {
     fontSize: "12px",
     letterSpacing: "2px",
-    color: "#60a5fa",
+    color: "#4f46e5",
     fontWeight: "bold",
   },
 
   heading: {
     fontSize: "34px",
     margin: "12px 0",
-    color: "#ffffff",
+    color: "#0f172a",
   },
 
   subtitle: {
-    color: "#9ca3af",
+    color: "#94a3b8",
     fontSize: "15px",
   },
 
   headerActions: { display: "flex", flexWrap: "wrap", gap: "10px", alignItems: "center" },
   actionButton: { padding: "10px 14px", borderRadius: "10px", border: "1px solid #3b82f6", background: "#1d4ed8", color: "#fff", fontWeight: 600, cursor: "pointer" },
   secondaryButton: { padding: "10px 14px", borderRadius: "10px", border: "1px solid #475569", background: "#17243a", color: "#cbd5e1", fontWeight: 600, cursor: "pointer" },
-  sourceNote: { display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: "10px", padding: "14px 18px", marginBottom: "24px", border: "1px solid #334155", borderRadius: "12px", background: "#111b2e", color: "#cbd5e1", fontSize: "13px" },
+  sourceNote: { display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: "10px", padding: "14px 18px", marginBottom: "24px", border: "1px solid #e2e8f0", borderRadius: "12px", background: "#ffffff", color: "#cbd5e1", fontSize: "13px" },
   status: {
     padding: "10px 16px",
-    background: "#142b27",
-    color: "#86efac",
-    border: "1px solid #275d49",
+    background: "#ecfdf5",
+    color: "#047857",
+    border: "1px solid #a7f3d0",
     borderRadius: "30px",
     fontSize: "13px",
   },
@@ -459,8 +459,8 @@ const styles = {
   },
 
   card: {
-    background: "#111b2e",
-    border: "1px solid #26354d",
+    background: "#ffffff",
+    border: "1px solid #e2e8f0",
     borderRadius: "16px",
     padding: "24px",
     minWidth: 0,
@@ -478,24 +478,24 @@ const styles = {
 
   label: {
     fontSize: "14px",
-    color: "#9ca3af",
+    color: "#94a3b8",
   },
 
   value: {
     fontSize: "27px",
-    color: "#ffffff",
+    color: "#0f172a",
     margin: "22px 0 12px",
     overflowWrap: "anywhere",
   },
 
   description: {
-    color: "#9ca3af",
+    color: "#94a3b8",
     fontSize: "13px",
   },
 
   panel: {
-    background: "#111b2e",
-    border: "1px solid #26354d",
+    background: "#ffffff",
+    border: "1px solid #e2e8f0",
     borderRadius: "16px",
     padding: "25px",
     marginBottom: "25px",
@@ -504,11 +504,11 @@ const styles = {
   panelHeading: {
     fontSize: "20px",
     marginBottom: "10px",
-    color: "#ffffff",
+    color: "#0f172a",
   },
 
   panelDescription: {
-    color: "#9ca3af",
+    color: "#94a3b8",
     fontSize: "13px",
     marginBottom: "20px",
   },
@@ -522,14 +522,14 @@ const styles = {
 
   summaryItem: {
     padding: "18px",
-    background: "#0b1120",
+    background: "#F6F7FB",
     borderRadius: "12px",
   },
 
   summaryLabel: {
     display: "block",
     fontSize: "13px",
-    color: "#9ca3af",
+    color: "#94a3b8",
     marginBottom: "12px",
   },
 
@@ -556,7 +556,7 @@ const styles = {
   track: {
     width: "100%",
     height: "12px",
-    background: "#253247",
+    background: "#e2e8f0",
     borderRadius: "20px",
     overflow: "hidden",
   },
@@ -564,27 +564,27 @@ const styles = {
   bar: {
     width: "100%",
     height: "100%",
-    background: "linear-gradient(90deg, #3b82f6, #06b6d4)",
+    background: "linear-gradient(90deg, #4f46e5, #818cf8)",
     borderRadius: "20px",
   },
 
   message: {
     padding: "30px",
-    background: "#111b2e",
+    background: "#ffffff",
     borderRadius: "12px",
   },
 
   error: {
-    background: "#3b1720",
-    border: "1px solid #7f2939",
-    color: "#fecaca",
+    background: "#fef2f2",
+    border: "1px solid #fecaca",
+    color: "#b91c1c",
     borderRadius: "12px",
     padding: "20px",
   },
 
   footer: {
     textAlign: "center",
-    color: "#64748b",
+    color: "#94a3b8",
     fontSize: "13px",
     padding: "20px",
   },
