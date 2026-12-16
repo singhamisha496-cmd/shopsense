@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 
-const API = "http://127.0.0.1:8000";
+const API = (process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
 
 const categories = [
   "All",
@@ -309,7 +309,7 @@ async function handleCheckout() {
   setCartMessage("");
 
   try {
-    const response = await fetch("http://127.0.0.1:8000/orders/", {
+    const response = await fetch(`${API}/orders/`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
