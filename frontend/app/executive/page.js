@@ -2,6 +2,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+
+const API = (process.env.NEXT_PUBLIC_API_URL || "${API}").replace(/\/$/, "");
 import {
   ResponsiveContainer,
   BarChart,
@@ -32,13 +34,13 @@ export default function ExecutiveDashboard() {
       if (!token || user?.role !== "admin") { window.location.href = "/login"; return; }
       const headers = { Authorization: `Bearer ${token}` };
       if (mode === "live") {
-        const response = await fetch("http://127.0.0.1:8000/executive/live", { headers, cache: "no-store" });
+        const response = await fetch("${API}/executive/live", { headers, cache: "no-store" });
         if (!response.ok) throw new Error(response.status === 401 || response.status === 403 ? "Admin authentication failed. Please sign in again as Admin." : `Live analytics API returned ${response.status}.`);
         const live = await response.json();
         setData(live); setVendors(live.top_10_vendors || []); setProducts(live.top_10_products || []); setDistribution(live.sales_distribution || []);
       } else {
         const urls = ["/executive", "/advanced-bi/vendors", "/advanced-bi/products", "/advanced-bi/sales-distribution"];
-        const responses = await Promise.all(urls.map((url) => fetch(`http://127.0.0.1:8000${url}`, { headers, cache: "no-store" })));
+        const responses = await Promise.all(urls.map((url) => fetch(`${API}${url}`, { headers, cache: "no-store" })));
         const failed = responses.find((response) => !response.ok);
         if (failed) throw new Error(`Synthetic analytics API returned ${failed.status}.`);
         const [summary, vendorData, productData, distributionData] = await Promise.all(responses.map((response) => response.json()));
