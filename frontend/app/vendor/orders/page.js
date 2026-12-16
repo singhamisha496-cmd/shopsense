@@ -10,6 +10,8 @@ export default function VendorOrdersPage() {
   const [error, setError] = useState("");
   const [orderSearch, setOrderSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
 
   async function loadOrders() {
     setLoading(true);
@@ -39,8 +41,13 @@ export default function VendorOrdersPage() {
   const filteredOrders = orders.filter((order) => {
     const query = orderSearch.trim().toLowerCase();
     const searchable = [order.order_id, order.status, ...(order.items || []).map((item) => item.name)].filter(Boolean).join(" ").toLowerCase();
+    const orderDate = order.created_at ? new Date(order.created_at) : null;
+    const validDate = orderDate && !Number.isNaN(orderDate.getTime());
+    const afterStart = !dateFrom || (validDate && orderDate >= new Date(dateFrom + "T00:00:00"));
+    const beforeEnd = !dateTo || (validDate && orderDate < new Date(new Date(dateTo + "T00:00:00").getTime() + 86400000));
     return (!query || searchable.includes(query)) &&
-      (statusFilter === "All" || String(order.status || "unknown").toLowerCase() === statusFilter);
+      (statusFilter === "All" || String(order.status || "unknown").toLowerCase() === statusFilter) &&
+      afterStart && beforeEnd;
   });
 
   return (
@@ -77,7 +84,9 @@ export default function VendorOrdersPage() {
               <option value="All">All statuses</option>
               {availableStatuses.map((status) => <option key={status} value={status}>{status.charAt(0).toUpperCase() + status.slice(1)}</option>)}
             </select>
-            {(orderSearch || statusFilter !== "All") && <button className="clear-filters" type="button" onClick={() => { setOrderSearch(""); setStatusFilter("All"); }}>Clear filters</button>}
+            <label className="date-filter">From <input type="date" value={dateFrom} max={dateTo || undefined} onChange={(event) => setDateFrom(event.target.value)} /></label>
+            <label className="date-filter">To <input type="date" value={dateTo} min={dateFrom || undefined} onChange={(event) => setDateTo(event.target.value)} /></label>
+            {(orderSearch || statusFilter !== "All" || dateFrom || dateTo) && <button className="clear-filters" type="button" onClick={() => { setOrderSearch(""); setStatusFilter("All"); setDateFrom(""); setDateTo(""); }}>Clear filters</button>}
           </div>
           {loading ? <p className="empty">Loading orders...</p> :
             orders.length === 0 ? <div className="empty"><strong>No customer orders found</strong><p>Orders containing your products will appear here after customers place them.</p></div> :
@@ -128,6 +137,8 @@ export default function VendorOrdersPage() {
         .order-filters input,.order-filters select { min-height:42px; padding:10px 12px; border:1px solid #dfe2ec; border-radius:9px; background:#fff; color:#30364c; font:inherit; font-size:13px; }
         .order-filters input { flex:1 1 260px; }
         .order-filters select { min-width:160px; }
+        .date-filter { display:flex; align-items:center; gap:7px; color:#788096; font-size:12px; font-weight:700; }
+        .date-filter input { min-height:42px; padding:9px 10px; border:1px solid #dfe2ec; border-radius:9px; color:#30364c; font:inherit; }
         .order-filters .clear-filters { padding:10px 13px; border:0; border-radius:9px; background:#eeeaff; color:#5b49c5; font-weight:700; cursor:pointer; }
         .orders-list { display:grid; gap:15px; }
         .order-card { padding:18px; border:1px solid #eceef4; border-radius:13px; background:#fff; }
