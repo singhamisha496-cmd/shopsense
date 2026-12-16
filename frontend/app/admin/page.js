@@ -21,6 +21,7 @@ const API = "http://127.0.0.1:8000";
 
 const menuItems = [
   { name: "Dashboard", icon: "▦" },
+  { name: "Executive Dashboard", icon: "▥" },
   { name: "Vendors", icon: "♙" },
   { name: "Products", icon: "▣" },
  { name: "Inventory", icon: "▤" },
@@ -604,7 +605,13 @@ const revenueDifference = last7DaysRevenue - last30DaysRevenue;
       revenue: vendorTransactions.reduce((sum, transaction) => sum + Number(transaction.total_amount || 0), 0),
     };
   }).sort((a, b) => b.revenue - a.revenue);
-  const navTo = (name) => setActive(name);
+  const navTo = (name) => {
+    if (name === "Executive Dashboard") {
+      window.location.href = "/executive";
+      return;
+    }
+    setActive(name);
+  };
 
 const [stockProductId, setStockProductId] = useState("");
 const [stockChange, setStockChange] = useState("");
