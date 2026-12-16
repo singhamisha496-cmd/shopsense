@@ -19,45 +19,38 @@ export default function ExecutiveDashboard() {
   const [distribution, setDistribution] = useState([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [sourceMode, setSourceMode] = useState("live");
+  const [lastUpdated, setLastUpdated] = useState("");
 
-  useEffect(() => {
-    async function fetchData() {
-      try {
-        const [executiveRes, vendorsRes, productsRes, distributionRes] =
-          await Promise.all([
-            fetch("http://127.0.0.1:8000/executive"),
-            fetch("http://127.0.0.1:8000/advanced-bi/vendors"),
-            fetch("http://127.0.0.1:8000/advanced-bi/products"),
-            fetch("http://127.0.0.1:8000/advanced-bi/sales-distribution"),
-          ]);
-
-        if (
-          !executiveRes.ok ||
-          !vendorsRes.ok ||
-          !productsRes.ok ||
-          !distributionRes.ok
-        ) {
-          throw new Error("One or more analytics APIs failed.");
-        }
-
-        const executiveData = await executiveRes.json();
-        const vendorData = await vendorsRes.json();
-        const productData = await productsRes.json();
-        const distributionData = await distributionRes.json();
-
-        setData(executiveData);
-        setVendors(vendorData.top_10_vendors || []);
-        setProducts(productData.top_10_products || []);
-        setDistribution(distributionData.sales_distribution || []);
-      } catch (err) {
-        setError(err.message || "Unable to load analytics.");
-      } finally {
-        setLoading(false);
+  const loadDashboard = useCallback(async (mode = "live", showRefresh = false) => {
+    if (showRefresh) setRefreshing(true); else setLoading(true);
+    setError("");
+    try {
+      const token = localStorage.getItem("shopsense_token");
+      const user = JSON.parse(localStorage.getItem("shopsense_user") || "null");
+      if (!token || user?.role !== "admin") { window.location.href = "/login"; return; }
+      const headers = { Authorization: `Bearer ${token}` };
+      if (mode === "live") {
+        const response = await fetch("http://127.0.0.1:8000/executive/live", { headers, cache: "no-store" });
+        if (!response.ok) throw new Error(response.status === 401 || response.status === 403 ? "Admin authentication failed. Please sign in again as Admin." : `Live analytics API returned ${response.status}.`);
+        const live = await response.json();
+        setData(live); setVendors(live.top_10_vendors || []); setProducts(live.top_10_products || []); setDistribution(live.sales_distribution || []);
+      } else {
+        const urls = ["/executive", "/advanced-bi/vendors", "/advanced-bi/products", "/advanced-bi/sales-distribution"];
+        const responses = await Promise.all(urls.map((url) => fetch(`http://127.0.0.1:8000${url}`, { headers, cache: "no-store" })));
+        const failed = responses.find((response) => !response.ok);
+        if (failed) throw new Error(`Synthetic analytics API returned ${failed.status}.`);
+        const [summary, vendorData, productData, distributionData] = await Promise.all(responses.map((response) => response.json()));
+        setData({ ...summary, source: "Synthetic CSV", dataset_type: "synthetic_test_dataset" });
+        setVendors(vendorData.top_10_vendors || []); setProducts(productData.top_10_products || []); setDistribution(distributionData.sales_distribution || []);
       }
-    }
-
-    fetchData();
+      setSourceMode(mode); setLastUpdated(new Date().toLocaleString("en-IN"));
+    } catch (err) { setError(err.message || "Unable to load analytics."); setData(null); setVendors([]); setProducts([]); setDistribution([]); }
+    finally { setLoading(false); setRefreshing(false); }
   }, []);
+
+  useEffect(() => { loadDashboard("live"); }, [loadDashboard]);
 
   const formatCurrency = (value) =>
     new Intl.NumberFormat("en-IN", {
@@ -71,13 +64,13 @@ export default function ExecutiveDashboard() {
         {
           title: "Total Transactions",
           value: data.total_transactions.toLocaleString("en-IN"),
-          description: "Transactions in test dataset",
+          description: sourceMode === "live" ? "Live marketplace orders and sales" : "Transactions in test dataset",
           icon: "📦",
         },
         {
           title: "Total Revenue",
           value: formatCurrency(data.revenue),
-          description: "Total synthetic sales value",
+          description: sourceMode === "live" ? "Recorded marketplace revenue" : "Total synthetic sales value",
           icon: "💰",
         },
         {
@@ -88,7 +81,7 @@ export default function ExecutiveDashboard() {
         },
         {
           title: "Top Vendor",
-          value: `Vendor ${data.top_vendor}`,
+          value: sourceMode === "live" ? String(data.top_vendor || "N/A") : `Vendor ${data.top_vendor}`,
           description: "Highest aggregated sales",
           icon: "🏆",
         },
@@ -116,14 +109,27 @@ export default function ExecutiveDashboard() {
         </div>
 
         <div style={styles.status}>
-          <span style={styles.dot}></span>
-          Analytics API Connected
+          <span style={{ ...styles.dot, background: error ? "#f87171" : "#4ade80" }}></span>
+          {error ? "Analytics API Disconnected" : `${sourceMode === "live" ? "Live MongoDB Data" : "Synthetic Test Data"} · Connected`}
+        </div>
+        <div style={styles.headerActions}>
+          <button type="button" style={styles.actionButton} onClick={() => loadDashboard(sourceMode, true)} disabled={loading || refreshing}>
+            {refreshing ? "Refreshing..." : "↻ Refresh data"}
+          </button>
+          <button type="button" style={styles.secondaryButton} onClick={() => loadDashboard(sourceMode === "live" ? "synthetic" : "live")} disabled={loading || refreshing}>
+            {sourceMode === "live" ? "View synthetic benchmark" : "View live marketplace"}
+          </button>
         </div>
       </header>
 
-      {loading && (
-        <div style={styles.message}>Loading analytics...</div>
+      {!loading && !error && data && (
+        <div style={styles.sourceNote}>
+          <strong>{sourceMode === "live" ? "LIVE MARKETPLACE DATA · MongoDB" : "SYNTHETIC TEST DATASET · CSV"}</strong>
+          <span>{sourceMode === "live" ? `${data.total_orders || 0} customer orders · ${data.recorded_sales_transactions || 0} recorded sales transactions` : "100K benchmark dataset, separate from live marketplace records"}</span>
+          {lastUpdated && <span>Last refreshed: {lastUpdated}</span>}
+        </div>
       )}
+      {loading && (<div style={styles.message}>Loading analytics...</div>)}
 
       {error && (
         <div style={styles.error}>
@@ -174,7 +180,7 @@ export default function ExecutiveDashboard() {
                   Total Sales Value
                 </span>
                 <strong>{formatCurrency(data.revenue)}</strong>
-                <p>Aggregated synthetic sales</p>
+                <p>{sourceMode === "live" ? "Actual marketplace sales" : "Aggregated synthetic sales"}</p>
               </div>
 
               <div style={styles.summaryItem}>
@@ -182,14 +188,14 @@ export default function ExecutiveDashboard() {
                   Average Transaction
                 </span>
                 <strong>{formatCurrency(data.average_sales)}</strong>
-                <p>Average sales per record</p>
+                <p>Average sales per marketplace record</p>
               </div>
 
               <div style={styles.summaryItem}>
                 <span style={styles.summaryLabel}>
                   Leading Vendor
                 </span>
-                <strong>Vendor {data.top_vendor}</strong>
+                <strong>{sourceMode === "live" ? data.top_vendor : `Vendor ${data.top_vendor}`}</strong>
                 <p>Highest aggregated sales</p>
               </div>
             </div>
@@ -215,7 +221,7 @@ export default function ExecutiveDashboard() {
                   />
 
                   <XAxis
-                    dataKey="vendor_id"
+                    dataKey={sourceMode === "live" ? "vendor_name" : "vendor_id"}
                     stroke="#94a3b8"
                     tick={{ fill: "#cbd5e1", fontSize: 12 }}
                   />
@@ -264,7 +270,7 @@ export default function ExecutiveDashboard() {
                   />
 
                   <XAxis
-                    dataKey="product_id"
+                    dataKey={sourceMode === "live" ? "product_name" : "product_id"}
                     stroke="#94a3b8"
                     tick={{ fill: "#cbd5e1", fontSize: 12 }}
                   />
@@ -379,7 +385,7 @@ export default function ExecutiveDashboard() {
           </section>
 
           <footer style={styles.footer}>
-            Executive BI · ShopSense · Synthetic Dataset Analytics
+            Executive BI · ShopSense · {sourceMode === "live" ? "Live MongoDB Marketplace Analytics" : "Synthetic Benchmark Analytics"}
           </footer>
         </>
       )}
@@ -423,6 +429,10 @@ const styles = {
     fontSize: "15px",
   },
 
+  headerActions: { display: "flex", flexWrap: "wrap", gap: "10px", alignItems: "center" },
+  actionButton: { padding: "10px 14px", borderRadius: "10px", border: "1px solid #3b82f6", background: "#1d4ed8", color: "#fff", fontWeight: 600, cursor: "pointer" },
+  secondaryButton: { padding: "10px 14px", borderRadius: "10px", border: "1px solid #475569", background: "#17243a", color: "#cbd5e1", fontWeight: 600, cursor: "pointer" },
+  sourceNote: { display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: "10px", padding: "14px 18px", marginBottom: "24px", border: "1px solid #334155", borderRadius: "12px", background: "#111b2e", color: "#cbd5e1", fontSize: "13px" },
   status: {
     padding: "10px 16px",
     background: "#142b27",
