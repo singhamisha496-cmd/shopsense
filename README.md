@@ -2,6 +2,16 @@
 
 ShopSense is a multi-vendor marketplace application with separate Admin, Vendor and Customer experiences, inventory and order workflows, and an Executive Business Intelligence dashboard.
 
+## Live application
+
+- Frontend: https://shopsense-frontend-varx.onrender.com
+- Backend API: https://shopsense-nn4g.onrender.com
+- API documentation: https://shopsense-nn4g.onrender.com/docs
+
+## Project documentation
+
+- [ShopSense Internship Project Report (PDF)](docs/ShopSense_Internship_Report_Team_A.pdf)
+
 ## Technology stack
 
 - Frontend: Next.js, React, Recharts
@@ -27,7 +37,7 @@ In PowerShell:
 ```powershell
 cd backend
 python -m venv venv
-.\venv\Scripts\Activate.ps1
+.\\venv\\Scripts\\Activate.ps1
 pip install -r requirements.txt
 Copy-Item .env.example .env
 python -m uvicorn app.main:app --reload
